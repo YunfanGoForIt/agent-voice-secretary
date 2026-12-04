@@ -1,0 +1,14 @@
+{
+  "poll_interval": 1.0,
+  "rescan_interval": 10.0,
+  "settle_seconds": 4.0,
+  "context_turns": 6,
+  "sources": ["kimi", "dsh", "stepcode", "antigravity", "workbuddy", "mcode", "codex", "claude"],
+  "notify_enabled": true,
+  "speech_enabled": true,
+  "tts_provider": "system",
+  "tts_fallback_system": true,
+  "web_enabled": true,
+  "web_host": "127.0.0.1",
+  "web_port": 8765
+}

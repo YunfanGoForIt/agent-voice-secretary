@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light">
+  <title>总览 · Agent 秘书台</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#content">跳到主要内容</a>
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">秘</span>
+      <div><strong>秘书台</strong><span>Agent Voice Secretary</span></div>
+    </div>
+    <nav aria-label="主导航">
+      <ul>
+        <li><a class="nav-link active" href="#overview"><span aria-hidden="true">⌁</span> 今日总览</a></li>
+        <li><a class="nav-link" href="#events"><span aria-hidden="true">◫</span> 播报记录</a></li>
+        <li><a class="nav-link" href="#usage"><span aria-hidden="true">↗</span> 用量统计</a></li>
+      </ul>
+    </nav>
+    <div class="sidebar-bottom">
+      <div class="service-state"><span id="service-dot" class="status-dot"></span><span id="service-label">正在连接</span></div>
+      <p id="service-detail">本地服务 · 只读监听</p>
+      <p class="privacy-note">会话内容仅在本机处理；只有你启用的模型服务会收到清理后的文本。</p>
+    </div>
+  </aside>
+
+  <main id="content">
+    <header class="hero" id="overview">
+      <div>
+        <p class="eyebrow">YOUR AGENTS, AT A GLANCE</p>
+        <h1 id="page-title" tabindex="-1">任务结果，及时抵达。</h1>
+        <p class="hero-copy">不用逐个窗口追赶进度。完成、总结、播报，都在这里。</p>
+      </div>
+      <div class="hero-actions">
+        <button class="button secondary" id="refresh-button" type="button">刷新数据</button>
+        <button class="button primary" id="test-button" type="button"><span aria-hidden="true">▶</span> 测试播报</button>
+      </div>
+    </header>
+
+    <p id="announcer" class="visually-hidden" aria-live="polite"></p>
+
+    <section class="metrics" aria-label="今日处理统计">
+      <article class="metric-card accent-green">
+        <div class="metric-heading"><span>今日完成</span><span class="metric-icon" aria-hidden="true">✓</span></div>
+        <strong class="metric-value" id="metric-events">—</strong>
+        <p><span id="metric-notified">—</span> 次系统通知</p>
+      </article>
+      <article class="metric-card accent-blue">
+        <div class="metric-heading"><span>秘书 Token</span><span class="metric-icon" aria-hidden="true">✦</span></div>
+        <strong class="metric-value" id="metric-tokens">—</strong>
+        <p id="metric-token-note">大模型实际返回用量</p>
+      </article>
+      <article class="metric-card accent-orange">
+        <div class="metric-heading"><span>语音字符</span><span class="metric-icon" aria-hidden="true">◖</span></div>
+        <strong class="metric-value" id="metric-chars">—</strong>
+        <p id="metric-tts">等待首次播报</p>
+      </article>
+      <article class="metric-card accent-violet">
+        <div class="metric-heading"><span>处理成功率</span><span class="metric-icon" aria-hidden="true">↗</span></div>
+        <strong class="metric-value" id="metric-success">—</strong>
+        <p><span id="metric-queue">—</span> 条等待处理</p>
+      </article>
+    </section>
+
+    <div class="dashboard-grid">
+      <section class="panel activity-panel" aria-labelledby="activity-title">
+        <div class="panel-heading">
+          <div><p class="section-kicker">最近 7 天</p><h2 id="activity-title">处理动态</h2></div>
+          <span class="soft-badge">Token / 完成消息</span>
+        </div>
+        <div class="chart-wrap">
+          <div id="activity-chart" class="bar-chart" role="img" aria-label="最近七天完成消息和 Token 用量柱状图"></div>
+          <div class="chart-legend"><span><i class="legend-dot green"></i>完成消息</span><span><i class="legend-dot blue"></i>Token</span></div>
+        </div>
+        <div class="table-wrapper compact-table" tabindex="0" role="region" aria-label="每日统计文字表格">
+          <table>
+            <caption>最近 7 天处理明细</caption>
+            <thead><tr><th scope="col">日期</th><th scope="col">完成</th><th scope="col">Token</th><th scope="col">语音字符</th></tr></thead>
+            <tbody id="daily-rows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel coverage-panel" aria-labelledby="coverage-title">
+        <div class="panel-heading"><div><p class="section-kicker">全渠道覆盖</p><h2 id="coverage-title">Agent 监听</h2></div><span id="tracked-total" class="soft-badge">— 个文件</span></div>
+        <ul id="source-list" class="source-list"></ul>
+      </section>
+    </div>
+
+    <section class="panel events-panel" id="events" aria-labelledby="events-title">
+      <div class="panel-heading events-heading">
+        <div><p class="section-kicker">最近抵达</p><h2 id="events-title">播报记录</h2></div>
+        <search>
+          <form id="filter-form" class="filters">
+            <label class="visually-hidden" for="source-filter">按 Agent 筛选</label>
+            <select id="source-filter" name="source"><option value="">全部 Agent</option></select>
+            <label class="visually-hidden" for="query-filter">搜索播报内容</label>
+            <input id="query-filter" name="query" type="search" placeholder="搜索任务或结论">
+            <button class="button filter-button" type="submit">筛选</button>
+          </form>
+        </search>
+      </div>
+      <div id="event-list" class="event-list"></div>
+      <p id="empty-events" class="empty-state">还没有新的完成消息。服务启动前的历史会话不会重复播报。</p>
+    </section>
+
+    <section class="panel usage-panel" id="usage" aria-labelledby="usage-title">
+      <div class="panel-heading"><div><p class="section-kicker">按模型归集</p><h2 id="usage-title">Token 用量</h2></div><span class="soft-badge" id="all-time-usage">累计 —</span></div>
+      <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="usage-title">
+        <table>
+          <caption>秘书模型调用与 Token 消耗</caption>
+          <thead><tr><th scope="col">模型</th><th scope="col">调用</th><th scope="col">输入 Token</th><th scope="col">输出 Token</th><th scope="col">合计</th></tr></thead>
+          <tbody id="model-rows"></tbody>
+        </table>
+      </div>
+      <p class="table-note">Token 优先采用 API 返回值；若服务未返回，则显示估算并在记录中标记。TTS 按字符单独统计。</p>
+    </section>
+
+    <footer><span>Agent 秘书台 · 本地运行</span><span id="last-updated">尚未刷新</span></footer>
+  </main>
+
+  <dialog id="test-dialog" aria-labelledby="test-title">
+    <form method="dialog">
+      <span class="dialog-icon" aria-hidden="true">◖</span>
+      <h2 id="test-title">测试通知与语音</h2>
+      <p>将发送一条 macOS 通知，并使用当前 TTS 配置朗读一句测试文本。选择云端 TTS 时会产生少量调用用量。</p>
+      <div class="dialog-actions"><button class="button secondary" value="cancel">取消</button><button class="button primary" id="confirm-test" value="confirm">开始测试</button></div>
+    </form>
+  </dialog>
+</body>
+</html>
