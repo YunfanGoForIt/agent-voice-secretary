@@ -1,0 +1,89 @@
+const NETEASE = 'com.netease.163music';
+
+function applicationFor(identifier) {
+  try { return Application(identifier); } catch (_) { return null; }
+}
+
+function neteaseControlItem() {
+  const process = Application('System Events').processes.byName('NeteaseMusic');
+  return process.menuBars[0].menuBarItems.byName('控制').menus[0].menuItems[0];
+}
+
+function neteaseState() {
+  try {
+    const item = neteaseControlItem();
+    return String(item.title() || item.name() || 'unavailable');
+  } catch (_) {
+    return 'unavailable';
+  }
+}
+
+function neteaseClick(expected) {
+  try {
+    const item = neteaseControlItem();
+    if (neteaseState() !== expected) return false;
+    item.actions.byName('AXPress').perform();
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function isPlaying(app, identifier) {
+  if (identifier === NETEASE) return neteaseState() === '暂停';
+  try { return String(app.playerState()).toLowerCase() === 'playing'; } catch (_) { return false; }
+}
+
+function playingApplications(identifiers) {
+  const playing = [];
+  for (const identifier of identifiers) {
+    const app = applicationFor(identifier);
+    if (!app) continue;
+    try { if (app.running() && isPlaying(app, identifier)) playing.push(identifier); } catch (_) {}
+  }
+  return playing;
+}
+
+function pauseApplications(identifiers) {
+  const paused = [];
+  for (const identifier of identifiers) {
+    const app = applicationFor(identifier);
+    if (!app) continue;
+    try {
+      if (!app.running() || !isPlaying(app, identifier)) continue;
+      if (identifier === NETEASE) {
+        if (neteaseClick('暂停')) paused.push(identifier);
+      } else {
+        app.pause();
+        paused.push(identifier);
+      }
+    } catch (_) {}
+  }
+  return paused;
+}
+
+function resumeApplications(identifiers) {
+  const resumed = [];
+  for (const identifier of identifiers) {
+    const app = applicationFor(identifier);
+    if (!app) continue;
+    try {
+      if (!app.running() || isPlaying(app, identifier)) continue;
+      if (identifier === NETEASE) {
+        if (neteaseClick('播放')) resumed.push(identifier);
+      } else {
+        app.play();
+        resumed.push(identifier);
+      }
+    } catch (_) {}
+  }
+  return resumed;
+}
+
+function run(argv) {
+  const [action, ...identifiers] = argv;
+  if (action === 'playing') return JSON.stringify({ ok: true, playing: playingApplications(identifiers) });
+  if (action === 'pause') return JSON.stringify({ ok: true, paused: pauseApplications(identifiers) });
+  if (action === 'resume') return JSON.stringify({ ok: true, resumed: resumeApplications(identifiers) });
+  return JSON.stringify({ ok: false, reason: 'unknown_action' });
+}

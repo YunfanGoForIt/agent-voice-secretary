@@ -8,6 +8,9 @@
   "speech_enabled": true,
   "tts_provider": "system",
   "tts_fallback_system": true,
+  "pause_other_media": true,
+  "macos_media_apps": ["com.apple.Music", "com.spotify.client", "com.netease.163music"],
+  "media_pause_max": 900,
   "web_enabled": true,
   "web_host": "127.0.0.1",
   "web_port": 8765

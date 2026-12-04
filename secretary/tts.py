@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 import os
+import platform
 import subprocess
 import tempfile
+import threading
 from dataclasses import dataclass
 from typing import Any, Dict, Tuple
 
 from .config import Config
 from .http import ApiError, post_audio, post_json
+from .media import MediaController
 from .text import speech_text
 
 
@@ -23,24 +26,40 @@ class SpeechResult:
 class Speaker:
     def __init__(self, config: Config):
         self.config = config
+        self.media = MediaController(config)
+        self.speech_lock = threading.Lock()
 
     def speak(self, value: str) -> SpeechResult:
+        with self.speech_lock:
+            return self.speak_locked(value)
+
+    def speak_locked(self, value: str) -> SpeechResult:
         text = speech_text(value)
         if not text:
             raise ApiError("empty_speech")
         provider = self.config.tts_provider
         model = self.model_name(provider)
         if provider == "system":
-            self.system_say(text)
-            return SpeechResult(provider="system", model=self.config.system_voice or "macOS", chars=len(text))
+            handle = self.media.pause()
+            try:
+                self.system_say(text)
+                return SpeechResult(provider="system", model=self.model_name("system"), chars=len(text))
+            finally:
+                self.media.resume(handle)
         try:
             audio, extension = self.synthesize(provider, text)
-            self.play(audio, extension)
-            return SpeechResult(provider=provider, model=model, chars=len(text))
+            handle = self.media.pause()
+            try:
+                self.play(audio, extension)
+                return SpeechResult(provider=provider, model=model, chars=len(text))
+            finally:
+                self.media.resume(handle)
         except (ApiError, OSError, subprocess.SubprocessError, ValueError) as error:
             code = error.code if isinstance(error, ApiError) else type(error).__name__
             if self.config.tts_fallback_system:
+                handle = None
                 try:
+                    handle = self.media.pause()
                     self.system_say(text)
                     return SpeechResult(
                         provider=provider,
@@ -51,7 +70,12 @@ class Speaker:
                     )
                 except (OSError, subprocess.SubprocessError):
                     pass
+                finally:
+                    self.media.resume(handle)
             raise ApiError(f"tts:{code}") from None
+
+    def close(self) -> None:
+        self.media.stop()
 
     def model_name(self, provider: str) -> str:
         if provider == "stepfun":
@@ -60,7 +84,7 @@ class Speaker:
             return self.config.minimax_tts_model
         if provider == "openai":
             return self.config.openai_tts_model
-        return self.config.system_voice or "macOS"
+        return self.config.system_voice or ("macOS" if platform.system() == "Darwin" else "System.Speech")
 
     def synthesize(self, provider: str, text: str) -> Tuple[bytes, str]:
         if provider == "stepfun":
@@ -163,7 +187,14 @@ class Speaker:
             with tempfile.NamedTemporaryFile(prefix="agent-secretary-", suffix="." + extension, delete=False) as handle:
                 handle.write(audio)
                 path = handle.name
-            subprocess.run(["/usr/bin/afplay", path], check=True, timeout=self.config.tts_timeout)
+            system = platform.system()
+            if system == "Darwin":
+                command = ["/usr/bin/afplay", path]
+                subprocess.run(command, check=True, timeout=self.config.tts_timeout)
+            elif system == "Windows":
+                self.windows_play(path, extension)
+            else:
+                raise ApiError("audio_playback_unsupported_platform")
         finally:
             if path:
                 try:
@@ -171,9 +202,63 @@ class Speaker:
                 except OSError:
                     pass
 
+    def windows_play(self, path: str, extension: str) -> None:
+        env = os.environ.copy()
+        env["SECRETARY_AUDIO_PATH"] = path
+        if extension == "wav":
+            script = r"""
+Add-Type -AssemblyName System
+$player = New-Object System.Media.SoundPlayer $env:SECRETARY_AUDIO_PATH
+$player.PlaySync()
+$player.Dispose()
+"""
+        else:
+            script = r"""
+$player = New-Object -ComObject WMPlayer.OCX
+$player.URL = $env:SECRETARY_AUDIO_PATH
+$player.controls.play()
+$deadline = [DateTime]::UtcNow.AddMinutes(30)
+while ($player.playState -ne 1 -and [DateTime]::UtcNow -lt $deadline) {
+    Start-Sleep -Milliseconds 250
+}
+$player.controls.stop()
+$player.close()
+"""
+        subprocess.run(
+            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
+            env=env,
+            check=True,
+            timeout=self.config.tts_timeout,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+
     def system_say(self, text: str) -> None:
-        command = ["/usr/bin/say"]
-        if self.config.system_voice:
-            command.extend(["-v", self.config.system_voice])
-        command.append(text)
-        subprocess.run(command, check=True, timeout=self.config.tts_timeout)
+        system = platform.system()
+        if system == "Darwin":
+            command = ["/usr/bin/say"]
+            if self.config.system_voice:
+                command.extend(["-v", self.config.system_voice])
+            command.append(text)
+            subprocess.run(command, check=True, timeout=self.config.tts_timeout)
+            return
+        if system != "Windows":
+            raise ApiError("system_speech_unsupported_platform")
+        env = os.environ.copy()
+        env["SECRETARY_SPEECH_TEXT"] = text
+        env["SECRETARY_SPEECH_VOICE"] = self.config.system_voice
+        script = r"""
+Add-Type -AssemblyName System.Speech
+$synth = New-Object System.Speech.Synthesis.SpeechSynthesizer
+if ($env:SECRETARY_SPEECH_VOICE) {
+    $synth.SelectVoice($env:SECRETARY_SPEECH_VOICE)
+}
+$synth.Speak($env:SECRETARY_SPEECH_TEXT)
+$synth.Dispose()
+"""
+        subprocess.run(
+            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
+            env=env,
+            check=True,
+            timeout=self.config.tts_timeout,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )

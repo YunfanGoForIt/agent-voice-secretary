@@ -38,6 +38,7 @@ class SecretaryWriter:
             result["error"] = "llm_not_configured"
             return result
 
+        system_prompt = self.config.llm_system_prompt.strip() or SYSTEM_PROMPT
         context = self.clean_context(completion.context)
         prompt = json.dumps({
             "agent": completion.source_name,
@@ -50,7 +51,7 @@ class SecretaryWriter:
             "temperature": 0.2,
             "response_format": {"type": "json_object"},
             "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "system", "content": system_prompt},
                 {"role": "user", "content": prompt},
             ],
         }
@@ -74,7 +75,7 @@ class SecretaryWriter:
             total_tokens = int(usage.get("total_tokens") or prompt_tokens + completion_tokens)
             estimated = False
             if total_tokens == 0:
-                prompt_tokens = max(1, (len(SYSTEM_PROMPT) + len(prompt)) // 2)
+                prompt_tokens = max(1, (len(system_prompt) + len(prompt)) // 2)
                 completion_tokens = max(1, len(briefing) // 2)
                 total_tokens = prompt_tokens + completion_tokens
                 estimated = True

@@ -116,6 +116,7 @@ class Pipeline:
         self.queue.put(None)
         if self.thread:
             self.thread.join(timeout=2)
+        self.speaker.close()
 
     def status(self) -> dict:
         return {"running": self.running, "queue_size": self.queue.qsize()}

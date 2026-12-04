@@ -1,15 +1,20 @@
 from __future__ import annotations
 
 import json
+import os
+import secrets
+import subprocess
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, Optional
 from urllib.parse import parse_qs, urlparse
 
-from .config import Config
+from .config import Config, PROJECT_ROOT
 from .monitor import Monitor
 from .pipeline import Pipeline
+from .settings import SettingsManager
 from .store import Store
 
 
@@ -19,6 +24,8 @@ class WebService:
         self.store = store
         self.monitor = monitor
         self.pipeline = pipeline
+        self.settings = SettingsManager(config)
+        self.api_token = secrets.token_urlsafe(24)
         self.server: Optional[ThreadingHTTPServer] = None
         self.thread: Optional[threading.Thread] = None
 
@@ -36,6 +43,9 @@ class WebService:
                     return False
                 expected = {f"127.0.0.1:{service.config.web_port}", f"localhost:{service.config.web_port}"}
                 return self.headers.get("Host", "") in expected
+
+            def allowed_mutation(self) -> bool:
+                return self.allowed() and self.headers.get("X-Secretary-Token") == service.api_token
 
             def send_json(self, payload: Dict[str, Any], status: int = 200) -> None:
                 content = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -61,6 +71,8 @@ class WebService:
                     return
                 filename, content_type = selected
                 content = (Path(__file__).resolve().parent.parent / "web" / filename).read_bytes()
+                if filename == "index.html":
+                    content = content.replace(b"__SECRETARY_API_TOKEN__", service.api_token.encode("ascii"))
                 self.send_response(200)
                 self.send_header("Content-Type", content_type)
                 self.send_header("Content-Length", str(len(content)))
@@ -88,6 +100,9 @@ class WebService:
                 if parsed.path == "/api/stats":
                     self.send_json(service.store.stats())
                     return
+                if parsed.path == "/api/settings":
+                    self.send_json(service.settings.read())
+                    return
                 if parsed.path == "/api/events":
                     params = parse_qs(parsed.query)
                     try:
@@ -104,18 +119,28 @@ class WebService:
                 self.send_json({"error": "not_found"}, 404)
 
             def do_POST(self) -> None:
-                if not self.allowed():
+                if not self.allowed_mutation():
                     self.send_json({"error": "forbidden"}, 403)
                     return
-                if urlparse(self.path).path != "/api/test":
+                path = urlparse(self.path).path
+                if path not in {"/api/test", "/api/settings", "/api/service/restart"}:
                     self.send_json({"error": "not_found"}, 404)
                     return
                 try:
                     length = int(self.headers.get("Content-Length", "0"))
-                    if length > 1024:
+                    if length > 65536:
                         raise ValueError("request_too_large")
-                    if length:
-                        self.rfile.read(length)
+                    raw = self.rfile.read(length) if length else b"{}"
+                    payload = json.loads(raw.decode("utf-8")) if raw else {}
+                    if not isinstance(payload, dict):
+                        raise ValueError("request_must_be_object")
+                    if path == "/api/settings":
+                        self.send_json({"ok": True, "settings": service.settings.save(payload), "restart_required": True})
+                        return
+                    if path == "/api/service/restart":
+                        self.send_json({"ok": True, "restarting": True})
+                        service.restart_after_delay()
+                        return
                     notified, notification_error = service.pipeline.notifier.send(
                         "Agent 秘书台测试",
                         "通知和语音链路已经连接，后续 Agent 完成任务时会在这里汇报。",
@@ -129,6 +154,8 @@ class WebService:
                         "speech_provider": speech.provider,
                         "fallback_used": speech.fallback_used,
                     })
+                except (ValueError, TypeError) as error:
+                    self.send_json({"error": str(error)[:300]}, 400)
                 except Exception as error:
                     self.send_json({"error": getattr(error, "code", type(error).__name__)}, 500)
 
@@ -136,6 +163,25 @@ class WebService:
         self.server.daemon_threads = True
         self.thread = threading.Thread(target=self.server.serve_forever, name="secretary-web", daemon=True)
         self.thread.start()
+
+    def restart_after_delay(self) -> None:
+        def restart() -> None:
+            options = {
+                "cwd": str(PROJECT_ROOT),
+                "stdin": subprocess.DEVNULL,
+                "stdout": subprocess.DEVNULL,
+                "stderr": subprocess.DEVNULL,
+                "env": os.environ.copy(),
+            }
+            if os.name == "nt":
+                options["creationflags"] = getattr(subprocess, "DETACHED_PROCESS", 8) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 512)
+            else:
+                options["start_new_session"] = True
+            subprocess.Popen([sys.executable, str(PROJECT_ROOT / "main.py"), "restart"], **options)
+
+        timer = threading.Timer(0.5, restart)
+        timer.daemon = True
+        timer.start()
 
     def stop(self) -> None:
         if self.server:

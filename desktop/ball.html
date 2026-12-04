@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; base-uri 'none'">
+  <title>Agent 秘书台悬浮球</title>
+  <link rel="stylesheet" href="ball.css">
+  <script src="ball.js" defer></script>
+</head>
+<body>
+  <main class="widget" aria-label="Agent 秘书台悬浮球">
+    <button id="orb" class="orb offline" type="button" aria-label="正在连接本地服务，单击打开控制台">
+      <svg class="voice-icon" viewBox="0 0 32 32" aria-hidden="true">
+        <path d="M7 13v6M12 9v14M17 12v8M22 6v20M27 13v6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+      </svg>
+      <span class="orb-light" aria-hidden="true"></span>
+      <span id="state-label" class="visually-hidden" aria-live="polite">连接中</span>
+    </button>
+  </main>
+</body>
+</html>

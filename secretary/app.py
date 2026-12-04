@@ -1,11 +1,15 @@
 from __future__ import annotations
 
-import fcntl
 import json
 import logging
 import os
 import signal
 import time
+
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
 from pathlib import Path
 from typing import Optional
 
@@ -32,10 +36,19 @@ class Application:
 
     def acquire_lock(self) -> None:
         lock_path = self.config.runtime_dir / "service.lock"
-        self.lock_handle = lock_path.open("a+")
+        self.lock_handle = lock_path.open("a+b")
         try:
-            fcntl.flock(self.lock_handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+            if os.name == "nt":
+                self.lock_handle.seek(0, os.SEEK_END)
+                if self.lock_handle.tell() == 0:
+                    self.lock_handle.write(b"\0")
+                    self.lock_handle.flush()
+                self.lock_handle.seek(0)
+                msvcrt.locking(self.lock_handle.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                fcntl.flock(self.lock_handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except (BlockingIOError, OSError):
+            self.lock_handle.close()
             raise RuntimeError("Agent 秘书台已经在运行") from None
 
     def write_state(self) -> None:
@@ -44,7 +57,10 @@ class Application:
 
     def run(self) -> None:
         self.acquire_lock()
-        logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+        log_options = {"level": logging.INFO, "format": "%(asctime)s %(levelname)s %(name)s %(message)s"}
+        if os.name == "nt" and os.environ.get("SECRETARY_SERVICE_MODE") == "background":
+            log_options["filename"] = str(self.config.runtime_dir / "service.log")
+        logging.basicConfig(**log_options)
         stopped = False
 
         def request_stop(signum: int, frame: object) -> None:
@@ -54,6 +70,8 @@ class Application:
 
         signal.signal(signal.SIGTERM, request_stop)
         signal.signal(signal.SIGINT, request_stop)
+        if hasattr(signal, "SIGBREAK"):
+            signal.signal(signal.SIGBREAK, request_stop)
         try:
             self.pipeline.start()
             if self.web:
@@ -72,5 +90,9 @@ class Application:
                 except OSError:
                     pass
             if self.lock_handle:
-                fcntl.flock(self.lock_handle.fileno(), fcntl.LOCK_UN)
+                if os.name == "nt":
+                    self.lock_handle.seek(0)
+                    msvcrt.locking(self.lock_handle.fileno(), msvcrt.LK_UNLCK, 1)
+                else:
+                    fcntl.flock(self.lock_handle.fileno(), fcntl.LOCK_UN)
                 self.lock_handle.close()

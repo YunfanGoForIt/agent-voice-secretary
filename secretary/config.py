@@ -22,7 +22,12 @@ def parse_dotenv(text: str) -> Dict[str, str]:
             continue
         key, value = line.split("=", 1)
         value = value.strip()
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
+        if len(value) >= 2 and value[0] == value[-1] == '"':
+            try:
+                value = json.loads(value)
+            except ValueError:
+                value = value[1:-1]
+        elif len(value) >= 2 and value[0] == value[-1] == "'":
             value = value[1:-1]
         else:
             value = value.split(" #", 1)[0].rstrip()
@@ -67,11 +72,15 @@ class Config:
     llm_api_key: str
     llm_api_base: str
     llm_model: str
+    llm_system_prompt: str
     llm_timeout: float
     tts_provider: str
     tts_timeout: float
     tts_fallback_system: bool
     system_voice: str
+    pause_other_media: bool
+    macos_media_apps: List[str]
+    media_pause_max: int
     stepfun_api_key: str
     stepfun_tts_api_base: str
     stepfun_tts_model: str
@@ -103,6 +112,8 @@ class Config:
             "speech_enabled": self.speech_enabled,
             "tts_provider": self.tts_provider,
             "tts_fallback_system": self.tts_fallback_system,
+            "pause_other_media": self.pause_other_media,
+            "macos_media_apps": self.macos_media_apps,
             "llm_configured": bool(self.llm_api_key),
             "llm_model": self.llm_model,
             "web_url": self.console_url,
@@ -113,7 +124,7 @@ def load_config(config_path: Optional[Path] = None) -> Config:
     root = PROJECT_ROOT
     file_values: Dict[str, Any] = {}
     dotenv_values: Dict[str, str] = {}
-    env_path = root / ".env"
+    env_path = Path(os.environ.get("SECRETARY_ENV_FILE", str(root / ".env"))).expanduser()
     if env_path.is_file():
         dotenv_values = parse_dotenv(env_path.read_text(encoding="utf-8"))
     selected_path = config_path or Path(os.environ.get("SECRETARY_CONFIG", str(root / "config.json")))
@@ -160,6 +171,11 @@ def load_config(config_path: Optional[Path] = None) -> Config:
         "skill_path",
         str(Path.home() / ".agents" / "skills" / "agent-session-reader"),
     ))
+    media_apps_value = get("TTS_MACOS_MEDIA_APPS", "macos_media_apps", ["com.apple.Music", "com.spotify.client", "com.netease.163music"])
+    if isinstance(media_apps_value, str):
+        media_apps = [item.strip() for item in media_apps_value.split(",") if item.strip()]
+    else:
+        media_apps = [str(item).strip() for item in media_apps_value if str(item).strip()]
 
     return Config(
         runtime_dir=Path(runtime_value).expanduser().resolve(),
@@ -177,11 +193,15 @@ def load_config(config_path: Optional[Path] = None) -> Config:
         llm_api_key=llm_key,
         llm_api_base=llm_base,
         llm_model=str(get("LLM_MODEL", "llm_model", "step-3.7-flash")),
+        llm_system_prompt=str(get("LLM_SYSTEM_PROMPT", "llm_system_prompt", "")),
         llm_timeout=as_float(get("LLM_TIMEOUT", "llm_timeout", 45.0), 45.0, 5.0, 180.0),
         tts_provider=provider,
         tts_timeout=as_float(get("TTS_TIMEOUT", "tts_timeout", 120.0), 120.0, 5.0, 300.0),
         tts_fallback_system=as_bool(get("TTS_FALLBACK_SYSTEM", "tts_fallback_system", True), True),
         system_voice=str(get("SYSTEM_VOICE", "system_voice", "")),
+        pause_other_media=as_bool(get("TTS_PAUSE_OTHER_MEDIA", "pause_other_media", True), True),
+        macos_media_apps=media_apps,
+        media_pause_max=as_int(get("TTS_MEDIA_PAUSE_MAX", "media_pause_max", 900), 900, 30, 3600),
         stepfun_api_key=stepfun_key,
         stepfun_tts_api_base=str(get("STEPFUN_TTS_API_BASE", "stepfun_tts_api_base", "https://api.stepfun.com")).rstrip("/"),
         stepfun_tts_model=str(get("STEPFUN_TTS_MODEL", "stepfun_tts_model", "stepaudio-2.5-tts")),

@@ -1,0 +1,67 @@
+{
+  "name": "agent-voice-secretary",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Cross-platform desktop companion for local Agent completion briefings",
+  "main": "desktop/main.js",
+  "scripts": {
+    "desktop": "electron .",
+    "desktop:check": "node --check desktop/main.js && node --check desktop/preload.js && node --check desktop/ball.js && node --check desktop/offline.js",
+    "pack:mac": "electron-builder --mac dir --arm64"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "io.github.yunfangoforit.agent-voice-secretary",
+    "productName": "Agent Voice Secretary",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "desktop/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "main.py",
+        "to": "main.py"
+      },
+      {
+        "from": "secretary",
+        "to": "secretary"
+      },
+      {
+        "from": "scripts",
+        "to": "scripts"
+      },
+      {
+        "from": "web",
+        "to": "web"
+      },
+      {
+        "from": "config.example.json",
+        "to": "config.example.json"
+      },
+      {
+        "from": ".env.example",
+        "to": ".env.example"
+      }
+    ],
+    "mac": {
+      "identity": null,
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ]
+    }
+  }
+}

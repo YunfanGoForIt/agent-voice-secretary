@@ -4,6 +4,7 @@ import argparse
 import json
 import platform
 import shutil
+import subprocess
 import sys
 import webbrowser
 from pathlib import Path
@@ -22,17 +23,27 @@ from .tts import Speaker
 def doctor() -> int:
     config = load_config()
     print("Agent 秘书台诊断\n")
+    system = platform.system()
     checks = {
         "Python": f"{platform.python_version()}",
-        "macOS": platform.system() == "Darwin",
+        "Operating System": system,
         "Session Reader": config.skill_path.is_dir(),
         "zstd": bool(shutil.which("zstd")),
-        "osascript": Path("/usr/bin/osascript").is_file(),
-        "say": Path("/usr/bin/say").is_file(),
-        "afplay": Path("/usr/bin/afplay").is_file(),
         "LLM 已配置": bool(config.llm_api_key),
         "TTS": config.tts_provider,
     }
+    if system == "Darwin":
+        checks.update({
+            "osascript": Path("/usr/bin/osascript").is_file(),
+            "say": Path("/usr/bin/say").is_file(),
+            "afplay": Path("/usr/bin/afplay").is_file(),
+        })
+    elif system == "Windows":
+        checks.update({
+            "powershell": bool(shutil.which("powershell.exe")),
+            "wscript": bool(shutil.which("wscript.exe")),
+            "reg": bool(shutil.which("reg.exe")),
+        })
     for name, value in checks.items():
         print(f"  {name:<18} {value}")
     print("\n逐 Agent 检查真实会话：")
@@ -143,7 +154,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             print(result["text"])
             print(json.dumps({key: value for key, value in result.items() if key != "text"}, ensure_ascii=False), file=sys.stderr)
             return 0
-    except (OSError, ValueError, RuntimeError) as error:
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         print(f"错误：{error}", file=sys.stderr)
         return 1
     parser.print_help()

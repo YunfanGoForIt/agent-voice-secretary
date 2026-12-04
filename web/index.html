@@ -4,133 +4,132 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light">
+  <meta name="secretary-api-token" content="__SECRETARY_API_TOKEN__">
   <title>总览 · Agent 秘书台</title>
-  <link rel="stylesheet" href="/styles.css">
-  <script src="/app.js" defer></script>
+  <link rel="stylesheet" href="/styles.css?design=2">
+  <script src="/app.js?design=2" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#content">跳到主要内容</a>
   <aside class="sidebar">
-    <div class="brand">
-      <span class="brand-mark" aria-hidden="true">秘</span>
-      <div><strong>秘书台</strong><span>Agent Voice Secretary</span></div>
-    </div>
+    <div class="brand"><span class="brand-mark" aria-hidden="true">秘</span><div><strong>秘书台</strong><span>Agent Voice Secretary</span></div></div>
     <nav aria-label="主导航">
       <ul>
-        <li><a class="nav-link active" href="#overview"><span aria-hidden="true">⌁</span> 今日总览</a></li>
-        <li><a class="nav-link" href="#events"><span aria-hidden="true">◫</span> 播报记录</a></li>
-        <li><a class="nav-link" href="#usage"><span aria-hidden="true">↗</span> 用量统计</a></li>
+        <li><a class="nav-link active" href="#overview" data-page="overview" aria-current="page"><span aria-hidden="true">⌁</span> 今日总览</a></li>
+        <li><a class="nav-link" href="#events" data-page="events"><span aria-hidden="true">◫</span> 播报记录</a></li>
+        <li><a class="nav-link" href="#usage" data-page="usage"><span aria-hidden="true">↗</span> 用量统计</a></li>
+        <li><a class="nav-link" href="#settings" data-page="settings"><span aria-hidden="true">⚙</span> 模型设置</a></li>
       </ul>
     </nav>
     <div class="sidebar-bottom">
       <div class="service-state"><span id="service-dot" class="status-dot"></span><span id="service-label">正在连接</span></div>
       <p id="service-detail">本地服务 · 只读监听</p>
-      <p class="privacy-note">会话内容仅在本机处理；只有你启用的模型服务会收到清理后的文本。</p>
+      <p class="privacy-note">密钥只保存在本机，设置接口不会返回完整密钥。</p>
     </div>
   </aside>
 
   <main id="content">
-    <header class="hero" id="overview">
-      <div>
-        <p class="eyebrow">YOUR AGENTS, AT A GLANCE</p>
-        <h1 id="page-title" tabindex="-1">任务结果，及时抵达。</h1>
-        <p class="hero-copy">不用逐个窗口追赶进度。完成、总结、播报，都在这里。</p>
-      </div>
-      <div class="hero-actions">
-        <button class="button secondary" id="refresh-button" type="button">刷新数据</button>
-        <button class="button primary" id="test-button" type="button"><span aria-hidden="true">▶</span> 测试播报</button>
-      </div>
+    <header class="hero">
+      <div><p class="eyebrow" id="page-eyebrow">YOUR AGENTS, AT A GLANCE</p><h1 id="page-title" tabindex="-1">任务结果，及时抵达。</h1><p class="hero-copy" id="page-copy">不用逐个窗口追赶进度。完成、总结、播报，都在这里。</p></div>
+      <div class="hero-actions"><button class="button secondary" id="refresh-button" type="button">刷新数据</button><button class="button primary" id="test-button" type="button"><span aria-hidden="true">▶</span> 测试播报</button></div>
     </header>
-
     <p id="announcer" class="visually-hidden" aria-live="polite"></p>
 
-    <section class="metrics" aria-label="今日处理统计">
-      <article class="metric-card accent-green">
-        <div class="metric-heading"><span>今日完成</span><span class="metric-icon" aria-hidden="true">✓</span></div>
-        <strong class="metric-value" id="metric-events">—</strong>
-        <p><span id="metric-notified">—</span> 次系统通知</p>
-      </article>
-      <article class="metric-card accent-blue">
-        <div class="metric-heading"><span>秘书 Token</span><span class="metric-icon" aria-hidden="true">✦</span></div>
-        <strong class="metric-value" id="metric-tokens">—</strong>
-        <p id="metric-token-note">大模型实际返回用量</p>
-      </article>
-      <article class="metric-card accent-orange">
-        <div class="metric-heading"><span>语音字符</span><span class="metric-icon" aria-hidden="true">◖</span></div>
-        <strong class="metric-value" id="metric-chars">—</strong>
-        <p id="metric-tts">等待首次播报</p>
-      </article>
-      <article class="metric-card accent-violet">
-        <div class="metric-heading"><span>处理成功率</span><span class="metric-icon" aria-hidden="true">↗</span></div>
-        <strong class="metric-value" id="metric-success">—</strong>
-        <p><span id="metric-queue">—</span> 条等待处理</p>
-      </article>
-    </section>
-
-    <div class="dashboard-grid">
-      <section class="panel activity-panel" aria-labelledby="activity-title">
-        <div class="panel-heading">
-          <div><p class="section-kicker">最近 7 天</p><h2 id="activity-title">处理动态</h2></div>
-          <span class="soft-badge">Token / 完成消息</span>
-        </div>
-        <div class="chart-wrap">
-          <div id="activity-chart" class="bar-chart" role="img" aria-label="最近七天完成消息和 Token 用量柱状图"></div>
-          <div class="chart-legend"><span><i class="legend-dot green"></i>完成消息</span><span><i class="legend-dot blue"></i>Token</span></div>
-        </div>
-        <div class="table-wrapper compact-table" tabindex="0" role="region" aria-label="每日统计文字表格">
-          <table>
-            <caption>最近 7 天处理明细</caption>
-            <thead><tr><th scope="col">日期</th><th scope="col">完成</th><th scope="col">Token</th><th scope="col">语音字符</th></tr></thead>
-            <tbody id="daily-rows"></tbody>
-          </table>
-        </div>
+    <div id="page-overview" class="page">
+      <section class="metrics" aria-label="今日处理统计">
+        <article class="metric-card accent-green"><div class="metric-heading"><span>今日完成</span><span class="metric-icon" aria-hidden="true">✓</span></div><strong class="metric-value" id="metric-events">—</strong><p><span id="metric-notified">—</span> 次系统通知</p></article>
+        <article class="metric-card accent-blue"><div class="metric-heading"><span>秘书 Token</span><span class="metric-icon" aria-hidden="true">✦</span></div><strong class="metric-value" id="metric-tokens">—</strong><p id="metric-token-note">大模型实际返回用量</p></article>
+        <article class="metric-card accent-orange"><div class="metric-heading"><span>语音字符</span><span class="metric-icon" aria-hidden="true">◖</span></div><strong class="metric-value" id="metric-chars">—</strong><p id="metric-tts">等待首次播报</p></article>
+        <article class="metric-card accent-violet"><div class="metric-heading"><span>处理成功率</span><span class="metric-icon" aria-hidden="true">↗</span></div><strong class="metric-value" id="metric-success">—</strong><p><span id="metric-queue">—</span> 条等待处理</p></article>
       </section>
+      <div class="dashboard-grid">
+        <section class="panel activity-panel" aria-labelledby="activity-title">
+          <div class="panel-heading"><div><p class="section-kicker">最近 7 天</p><h2 id="activity-title">处理动态</h2></div><span class="soft-badge">Token / 完成消息</span></div>
+          <div class="chart-wrap"><div id="activity-chart" class="bar-chart" role="img" aria-label="最近七天完成消息和 Token 用量柱状图"></div><div class="chart-legend"><span><i class="legend-dot green"></i>完成消息</span><span><i class="legend-dot blue"></i>Token</span></div></div>
+          <div class="table-wrapper compact-table" tabindex="0" role="region" aria-label="每日统计文字表格"><table><caption>最近 7 天处理明细</caption><thead><tr><th scope="col">日期</th><th scope="col">完成</th><th scope="col">Token</th><th scope="col">语音字符</th></tr></thead><tbody id="daily-rows"></tbody></table></div>
+        </section>
+        <section class="panel coverage-panel" aria-labelledby="coverage-title">
+          <div class="panel-heading"><div><p class="section-kicker">全渠道覆盖</p><h2 id="coverage-title">Agent 监听</h2></div><span id="tracked-total" class="soft-badge">— 个文件</span></div>
+          <ul id="source-list" class="source-list"></ul>
+        </section>
+      </div>
+    </div>
 
-      <section class="panel coverage-panel" aria-labelledby="coverage-title">
-        <div class="panel-heading"><div><p class="section-kicker">全渠道覆盖</p><h2 id="coverage-title">Agent 监听</h2></div><span id="tracked-total" class="soft-badge">— 个文件</span></div>
-        <ul id="source-list" class="source-list"></ul>
+    <div id="page-events" class="page" hidden>
+      <section class="panel events-panel" aria-labelledby="events-title">
+        <div class="panel-heading events-heading"><div><p class="section-kicker">最近抵达</p><h2 id="events-title">播报记录</h2></div><search><form id="filter-form" class="filters" action="/api/events" method="get"><label class="visually-hidden" for="source-filter">按 Agent 筛选</label><select id="source-filter" name="source"><option value="">全部 Agent</option></select><label class="visually-hidden" for="query-filter">搜索播报内容</label><input id="query-filter" name="query" type="search" placeholder="搜索任务或结论"><button class="button filter-button" type="submit">筛选</button></form></search></div>
+        <div id="event-list" class="event-list"></div><p id="empty-events" class="empty-state">还没有新的完成消息。服务启动前的历史会话不会重复播报。</p>
       </section>
     </div>
 
-    <section class="panel events-panel" id="events" aria-labelledby="events-title">
-      <div class="panel-heading events-heading">
-        <div><p class="section-kicker">最近抵达</p><h2 id="events-title">播报记录</h2></div>
-        <search>
-          <form id="filter-form" class="filters">
-            <label class="visually-hidden" for="source-filter">按 Agent 筛选</label>
-            <select id="source-filter" name="source"><option value="">全部 Agent</option></select>
-            <label class="visually-hidden" for="query-filter">搜索播报内容</label>
-            <input id="query-filter" name="query" type="search" placeholder="搜索任务或结论">
-            <button class="button filter-button" type="submit">筛选</button>
-          </form>
-        </search>
-      </div>
-      <div id="event-list" class="event-list"></div>
-      <p id="empty-events" class="empty-state">还没有新的完成消息。服务启动前的历史会话不会重复播报。</p>
-    </section>
+    <div id="page-usage" class="page" hidden>
+      <section class="panel usage-panel" aria-labelledby="usage-title">
+        <div class="panel-heading"><div><p class="section-kicker">按模型归集</p><h2 id="usage-title">Token 用量</h2></div><span class="soft-badge" id="all-time-usage">累计 —</span></div>
+        <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="usage-title"><table><caption>秘书模型调用与 Token 消耗</caption><thead><tr><th scope="col">模型</th><th scope="col">调用</th><th scope="col">输入 Token</th><th scope="col">输出 Token</th><th scope="col">合计</th></tr></thead><tbody id="model-rows"></tbody></table></div>
+        <p class="table-note">Token 优先采用 API 返回值；若服务未返回，则显示估算并在记录中标记。TTS 按字符单独统计。</p>
+      </section>
+    </div>
 
-    <section class="panel usage-panel" id="usage" aria-labelledby="usage-title">
-      <div class="panel-heading"><div><p class="section-kicker">按模型归集</p><h2 id="usage-title">Token 用量</h2></div><span class="soft-badge" id="all-time-usage">累计 —</span></div>
-      <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="usage-title">
-        <table>
-          <caption>秘书模型调用与 Token 消耗</caption>
-          <thead><tr><th scope="col">模型</th><th scope="col">调用</th><th scope="col">输入 Token</th><th scope="col">输出 Token</th><th scope="col">合计</th></tr></thead>
-          <tbody id="model-rows"></tbody>
-        </table>
-      </div>
-      <p class="table-note">Token 优先采用 API 返回值；若服务未返回，则显示估算并在记录中标记。TTS 按字符单独统计。</p>
-    </section>
+    <div id="page-settings" class="page" hidden>
+      <form id="settings-form" action="/api/settings" method="post" aria-label="模型与播报设置">
+        <p id="environment-warning" class="environment-warning" hidden></p>
+        <div class="settings-grid">
+          <fieldset class="panel settings-card">
+            <legend><span class="settings-icon blue" aria-hidden="true">✦</span><span><strong>秘书大语言模型</strong><small>理解上下文，生成简短秘书汇报</small></span></legend>
+            <p class="settings-description">任意 OpenAI 兼容 Chat Completions 接口。只负责文字改写，不负责发声。</p>
+            <div class="field"><label for="llm-api-base">接口地址</label><input id="llm-api-base" name="llm_api_base" type="url" required autocorrect="off" autocapitalize="none" spellcheck="false"><span class="hint">例如 https://api.stepfun.com/step_plan/v1</span></div>
+            <div class="field"><label for="llm-model">模型名称</label><input id="llm-model" name="llm_model" required autocorrect="off" autocapitalize="none" spellcheck="false"></div>
+            <div class="field"><label for="llm-system-prompt">秘书提示词</label><textarea id="llm-system-prompt" name="llm_system_prompt" rows="7" maxlength="8000" aria-describedby="prompt-help"></textarea><span class="hint" id="prompt-help">控制汇报口吻、详略和侧重点。留空使用内置默认提示词。</span><button class="prompt-reset" id="reset-prompt" type="button">恢复默认提示词</button></div>
+            <div class="field"><label for="llm-api-key">API Key</label><div class="key-input"><input id="llm-api-key" name="llm_api_key" type="password" autocomplete="new-password" placeholder="留空表示保持现有密钥"><button type="button" data-toggle-password="llm-api-key" aria-pressed="false">显示</button></div><span class="hint" id="llm-key-status">尚未配置</span><label class="clear-key"><input id="llm-clear-key" type="checkbox"> 清除已保存 Key</label></div>
+          </fieldset>
+
+          <fieldset class="panel settings-card">
+            <legend><span class="settings-icon orange" aria-hidden="true">◖</span><span><strong>TTS 语音模型</strong><small>把秘书汇报朗读出来</small></span></legend>
+            <div class="field"><label for="tts-provider">语音提供方</label><select id="tts-provider" name="tts_provider"><option value="system">macOS / Windows 系统语音</option><option value="stepfun">StepFun StepAudio</option><option value="minimax">MiniMax Speech</option><option value="openai">OpenAI Speech</option></select></div>
+            <div class="field"><label for="system-voice">系统语音与离线回退音色</label><input id="system-voice" name="system_voice" placeholder="留空使用系统默认声音"><span class="hint">云端 TTS 失败时可回退到系统语音。</span></div>
+            <label class="switch-row"><input id="tts-fallback-system" type="checkbox"><span><strong>允许系统语音回退</strong><small>云端调用失败时仍然听到汇报</small></span></label>
+
+            <section class="provider-panel" data-provider-panel="stepfun" aria-label="StepFun 设置">
+              <div class="field"><label for="stepfun-api-base">接口根地址</label><input id="stepfun-api-base" type="url" autocorrect="off" autocapitalize="none" spellcheck="false"></div>
+              <div class="form-row"><div class="field"><label for="stepfun-model">模型</label><input id="stepfun-model" required></div><div class="field"><label for="stepfun-voice">音色 ID</label><input id="stepfun-voice" required></div></div>
+              <div class="field"><label for="stepfun-instruction">表达指令</label><textarea id="stepfun-instruction" rows="2" maxlength="200"></textarea></div>
+              <div class="field"><label for="stepfun-api-key">StepFun API Key</label><div class="key-input"><input id="stepfun-api-key" type="password" autocomplete="new-password" placeholder="留空表示保持现有密钥"><button type="button" data-toggle-password="stepfun-api-key" aria-pressed="false">显示</button></div><span class="hint" id="stepfun-key-status">尚未配置</span><label class="clear-key"><input id="stepfun-clear-key" type="checkbox"> 清除已保存 Key</label></div>
+            </section>
+
+            <section class="provider-panel" data-provider-panel="minimax" aria-label="MiniMax 设置" hidden>
+              <div class="field"><label for="minimax-api-base">接口地址</label><input id="minimax-api-base" type="url" autocorrect="off" autocapitalize="none" spellcheck="false"></div>
+              <div class="form-row"><div class="field"><label for="minimax-model">模型</label><input id="minimax-model"></div><div class="field"><label for="minimax-voice">音色 ID</label><input id="minimax-voice"></div></div>
+              <div class="field"><label for="minimax-emotion">情绪</label><input id="minimax-emotion" placeholder="calm"></div>
+              <div class="field"><label for="minimax-api-key">MiniMax API Key</label><div class="key-input"><input id="minimax-api-key" type="password" autocomplete="new-password" placeholder="留空表示保持现有密钥"><button type="button" data-toggle-password="minimax-api-key" aria-pressed="false">显示</button></div><span class="hint" id="minimax-key-status">尚未配置</span><label class="clear-key"><input id="minimax-clear-key" type="checkbox"> 清除已保存 Key</label></div>
+            </section>
+
+            <section class="provider-panel" data-provider-panel="openai" aria-label="OpenAI 设置" hidden>
+              <div class="field"><label for="openai-api-base">接口地址</label><input id="openai-api-base" type="url" autocorrect="off" autocapitalize="none" spellcheck="false"></div>
+              <div class="form-row"><div class="field"><label for="openai-model">模型</label><input id="openai-model"></div><div class="field"><label for="openai-voice">音色</label><input id="openai-voice"></div></div>
+              <div class="field"><label for="openai-instruction">表达指令</label><textarea id="openai-instruction" rows="2"></textarea></div>
+              <div class="field"><label for="openai-api-key">OpenAI API Key</label><div class="key-input"><input id="openai-api-key" type="password" autocomplete="new-password" placeholder="留空表示保持现有密钥"><button type="button" data-toggle-password="openai-api-key" aria-pressed="false">显示</button></div><span class="hint" id="openai-key-status">尚未配置</span><label class="clear-key"><input id="openai-clear-key" type="checkbox"> 清除已保存 Key</label></div>
+            </section>
+          </fieldset>
+        </div>
+
+        <fieldset class="panel preferences-card">
+          <legend><strong>播报偏好</strong></legend>
+          <div class="preferences-grid">
+            <label class="switch-row"><input id="notify-enabled" type="checkbox"><span><strong>系统通知</strong><small>完成时立即弹出通知</small></span></label>
+            <label class="switch-row"><input id="speech-enabled" type="checkbox"><span><strong>语音播报</strong><small>允许调用 TTS 朗读汇报</small></span></label>
+            <label class="switch-row"><input id="pause-other-media" type="checkbox"><span><strong>播报时暂停音乐</strong><small>语音结束后只恢复由秘书台暂停的应用</small></span></label>
+            <div class="field media-apps-field"><label for="macos-media-apps">受控 macOS 应用标识</label><input id="macos-media-apps" autocorrect="off" autocapitalize="none" spellcheck="false"><span class="hint">使用逗号分隔，默认支持 Apple Music、Spotify 和网易云音乐。</span></div>
+            <div class="field"><label for="context-turns">携带上下文轮数</label><select id="context-turns"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option selected>6</option><option>7</option><option>8</option><option>9</option><option>10</option></select></div>
+            <div class="field"><label for="settle-seconds">完成稳定等待（秒）</label><input id="settle-seconds" type="number" min="1" max="60" step="1" required></div>
+          </div>
+        </fieldset>
+        <div class="settings-actions"><p id="settings-status" role="status">修改后需要重启服务才能生效。</p><div><button class="button secondary" id="save-settings" type="submit">仅保存</button><button class="button primary" id="save-restart" type="button">保存并重启</button></div></div>
+      </form>
+    </div>
 
     <footer><span>Agent 秘书台 · 本地运行</span><span id="last-updated">尚未刷新</span></footer>
   </main>
 
-  <dialog id="test-dialog" aria-labelledby="test-title">
-    <form method="dialog">
-      <span class="dialog-icon" aria-hidden="true">◖</span>
-      <h2 id="test-title">测试通知与语音</h2>
-      <p>将发送一条 macOS 通知，并使用当前 TTS 配置朗读一句测试文本。选择云端 TTS 时会产生少量调用用量。</p>
-      <div class="dialog-actions"><button class="button secondary" value="cancel">取消</button><button class="button primary" id="confirm-test" value="confirm">开始测试</button></div>
-    </form>
-  </dialog>
+  <dialog id="test-dialog" aria-labelledby="test-title"><form method="dialog"><span class="dialog-icon" aria-hidden="true">◖</span><h2 id="test-title">测试通知与语音</h2><p>将发送一条系统通知，并使用当前运行中的 TTS 配置朗读测试文本。未保存的表单修改不会参与测试；云端 TTS 会产生少量用量。</p><div class="dialog-actions"><button class="button secondary" value="cancel">取消</button><button class="button primary" id="confirm-test" value="confirm">开始测试</button></div></form></dialog>
 </body>
 </html>
