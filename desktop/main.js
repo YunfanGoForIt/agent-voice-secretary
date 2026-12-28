@@ -202,7 +202,9 @@ async function openConsole() {
     if (consoleWindow && !consoleWindow.isDestroyed()) {
       if (consoleWindow.isMinimized()) consoleWindow.restore();
       consoleWindow.show();
+      consoleWindow.moveTop();
       consoleWindow.focus();
+      if (process.platform === 'darwin') app.focus({steal: true});
       if (consoleWindow.webContents.getURL().startsWith(consoleOrigin)) return true;
       const online = await ensureBackend();
       if (online) {
@@ -414,6 +416,7 @@ if (!hasLock) {
     app.on('activate', () => {
       if (!ballWindow) createBall();
       else ballWindow.show();
+      void openConsole();
     });
   });
   app.on('window-all-closed', () => app.quit());
