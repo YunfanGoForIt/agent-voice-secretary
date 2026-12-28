@@ -360,6 +360,10 @@ if (!hasLock) {
     }
   });
   app.whenReady().then(() => {
+    if (process.platform === 'darwin') {
+      app.setActivationPolicy('regular');
+      if (app.dock) app.dock.show();
+    }
     ipcMain.handle('desktop:open-console', () => openConsole());
     ipcMain.handle('desktop:get-state', () => desktopState());
     ipcMain.handle('desktop:show-ball-menu', () => showBallMenu());
