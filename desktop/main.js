@@ -1,39 +1,71 @@
 const { app, BrowserWindow, Menu, ipcMain, screen } = require('electron');
 const path = require('node:path');
 const http = require('node:http');
+const fs = require('node:fs');
 const { spawn } = require('node:child_process');
 
 const projectRoot = app.isPackaged ? process.resourcesPath : path.resolve(__dirname, '..');
 const consoleOrigin = process.env.SECRETARY_CONSOLE_URL || 'http://127.0.0.1:8765';
 const consoleUrl = `${consoleOrigin}/?design=2`;
+const BALL_SIZE = 82;
 let ballWindow = null;
+let ballDrag = null;
 let consoleWindow = null;
 let openingConsole = null;
 let backendProcess = null;
 let ownsBackend = false;
+let ensuringBackend = null;
 let stoppingBackend = null;
 let quitReady = false;
 
-function apiJson(route) {
+function apiRequest(route, options = {}) {
   return new Promise((resolve, reject) => {
-    const request = http.get(new URL(route, consoleOrigin), {
-      headers: { 'X-Secretary-Client': '1', Accept: 'application/json' },
-      timeout: 1800,
+    const method = options.method || 'GET';
+    const body = options.body || '';
+    const headers = {
+      'X-Secretary-Client': '1',
+      Accept: options.accept || 'application/json',
+    };
+    if (options.token) headers['X-Secretary-Token'] = options.token;
+    if (body) {
+      headers['Content-Type'] = 'application/json';
+      headers['Content-Length'] = Buffer.byteLength(body);
+    }
+    const request = http.request(new URL(route, consoleOrigin), {
+      method,
+      headers,
+      timeout: options.timeout || 1800,
     }, (response) => {
-      let body = '';
+      let content = '';
       response.setEncoding('utf8');
       response.on('data', (chunk) => {
-        body += chunk;
-        if (body.length > 4 * 1024 * 1024) request.destroy(new Error('response_too_large'));
+        content += chunk;
+        if (content.length > 4 * 1024 * 1024) request.destroy(new Error('response_too_large'));
       });
       response.on('end', () => {
         if (response.statusCode !== 200) return reject(new Error(`http_${response.statusCode}`));
-        try { resolve(JSON.parse(body)); } catch { reject(new Error('invalid_json')); }
+        resolve(content);
       });
     });
     request.on('timeout', () => request.destroy(new Error('timeout')));
     request.on('error', reject);
+    request.end(body);
   });
+}
+
+async function apiJson(route) {
+  const content = await apiRequest(route);
+  try { return JSON.parse(content); } catch { throw new Error('invalid_json'); }
+}
+
+async function stopSpeech() {
+  const html = await apiRequest('/', { accept: 'text/html', timeout: 5000 });
+  const token = html.match(/<meta name="secretary-api-token" content="([^"]+)"/)?.[1];
+  if (!token) throw new Error('api_token_unavailable');
+  const content = await apiRequest('/api/speech/stop', {
+    method: 'POST', body: '{}', token, timeout: 5000,
+  });
+  return JSON.parse(content);
 }
 
 async function desktopState() {
@@ -61,12 +93,22 @@ function pythonCommand() {
 }
 
 function startBackend() {
-  const child = spawn(pythonCommand(), [path.join(projectRoot, 'main.py'), 'run'], {
-    cwd: projectRoot,
-    env: backendEnvironment(),
-    windowsHide: true,
-    stdio: 'ignore',
-  });
+  const runtimeDir = path.join(app.getPath('userData'), 'runtime');
+  fs.mkdirSync(runtimeDir, { recursive: true });
+  const stdout = fs.openSync(path.join(runtimeDir, 'service.log'), 'a');
+  const stderr = fs.openSync(path.join(runtimeDir, 'service-error.log'), 'a');
+  let child;
+  try {
+    child = spawn(pythonCommand(), [path.join(projectRoot, 'main.py'), 'run'], {
+      cwd: projectRoot,
+      env: backendEnvironment(),
+      windowsHide: true,
+      stdio: ['ignore', stdout, stderr],
+    });
+  } finally {
+    fs.closeSync(stdout);
+    fs.closeSync(stderr);
+  }
   backendProcess = child;
   ownsBackend = true;
   child.once('error', () => {
@@ -74,6 +116,11 @@ function startBackend() {
   });
   child.once('exit', () => {
     if (backendProcess === child) backendProcess = null;
+    if (ownsBackend && !quitReady) {
+      setTimeout(() => {
+        if (ownsBackend && !backendProcess) void ensureBackend();
+      }, 2000).unref();
+    }
   });
 }
 
@@ -112,9 +159,13 @@ async function waitForBackend() {
 }
 
 async function ensureBackend() {
-  if ((await desktopState()).online) return true;
-  try { await startBackend(); } catch { return false; }
-  return waitForBackend();
+  if (ensuringBackend) return ensuringBackend;
+  ensuringBackend = (async () => {
+    if ((await desktopState()).online) return true;
+    try { startBackend(); } catch { return false; }
+    return waitForBackend();
+  })().finally(() => { ensuringBackend = null; });
+  return ensuringBackend;
 }
 
 function protectWindow(window) {
@@ -192,13 +243,58 @@ function showBallMenu() {
   menu.popup({ window: ballWindow });
 }
 
+function clampBallPosition(x, y, display = null) {
+  const targetDisplay = display || screen.getDisplayNearestPoint({ x: Math.round(x), y: Math.round(y) });
+  const area = targetDisplay.workArea;
+  return {
+    x: Math.round(Math.max(area.x, Math.min(x, area.x + area.width - BALL_SIZE))),
+    y: Math.round(Math.max(area.y, Math.min(y, area.y + area.height - BALL_SIZE))),
+  };
+}
+
+function ballPositionPath() {
+  return path.join(app.getPath('userData'), 'ball-position.json');
+}
+
+function readBallPosition() {
+  try {
+    const value = JSON.parse(fs.readFileSync(ballPositionPath(), 'utf8'));
+    if (!Number.isFinite(value.x) || !Number.isFinite(value.y)) return null;
+    return clampBallPosition(
+      value.x,
+      value.y,
+      screen.getDisplayMatching({ x: value.x, y: value.y, width: BALL_SIZE, height: BALL_SIZE }),
+    );
+  } catch {
+    return null;
+  }
+}
+
+function saveBallPosition() {
+  if (!ballWindow || ballWindow.isDestroyed()) return;
+  const [x, y] = ballWindow.getPosition();
+  const destination = ballPositionPath();
+  const temporary = `${destination}.tmp`;
+  try {
+    fs.writeFileSync(temporary, `${JSON.stringify({ x, y })}\n`, { mode: 0o600 });
+    fs.renameSync(temporary, destination);
+  } catch (error) {
+    console.warn('ball_position_save_failed', error.code || error.message);
+  }
+}
+
+function isBallSender(event) {
+  return ballWindow && !ballWindow.isDestroyed() && event.sender === ballWindow.webContents;
+}
+
 function createBall() {
   const workArea = screen.getPrimaryDisplay().workArea;
+  const initial = readBallPosition() || { x: workArea.x + workArea.width - 104, y: workArea.y + 72 };
   ballWindow = new BrowserWindow({
-    width: 82,
-    height: 82,
-    x: workArea.x + workArea.width - 104,
-    y: workArea.y + 72,
+    width: BALL_SIZE,
+    height: BALL_SIZE,
+    x: initial.x,
+    y: initial.y,
     frame: false,
     transparent: true,
     resizable: false,
@@ -220,7 +316,7 @@ function createBall() {
   ballWindow.setAlwaysOnTop(true, 'floating');
   ballWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   protectWindow(ballWindow);
-  ballWindow.on('closed', () => { ballWindow = null; });
+  ballWindow.on('closed', () => { ballWindow = null; ballDrag = null; });
   ballWindow.once('ready-to-show', () => ballWindow?.show());
   ballWindow.loadFile(path.join(__dirname, 'ball.html'), { search: 'design=2' });
 }
@@ -251,6 +347,43 @@ if (!hasLock) {
     ipcMain.handle('desktop:open-console', () => openConsole());
     ipcMain.handle('desktop:get-state', () => desktopState());
     ipcMain.handle('desktop:show-ball-menu', () => showBallMenu());
+    ipcMain.handle('desktop:stop-speech', () => stopSpeech());
+    ipcMain.on('desktop:ball-drag-start', (event, point) => {
+      if (!isBallSender(event) || !point || !Number.isFinite(point.screenX) || !Number.isFinite(point.screenY) || !Number.isFinite(point.clientX) || !Number.isFinite(point.clientY)) return;
+      ballDrag = {
+        position: ballWindow.getPosition(),
+        cursor: { x: point.screenX, y: point.screenY },
+        local: { x: point.clientX, y: point.clientY },
+      };
+    });
+    ipcMain.on('desktop:ball-drag-move', (event, point) => {
+      if (!isBallSender(event) || !ballDrag || !point || !Number.isFinite(point.screenX) || !Number.isFinite(point.screenY) || !Number.isFinite(point.clientX) || !Number.isFinite(point.clientY)) return;
+      const cursor = { x: point.screenX, y: point.screenY };
+      let dx = cursor.x - ballDrag.cursor.x;
+      let dy = cursor.y - ballDrag.cursor.y;
+      if (dx === 0 && dy === 0) {
+        dx = point.clientX - ballDrag.local.x;
+        dy = point.clientY - ballDrag.local.y;
+      }
+      const next = clampBallPosition(
+        ballDrag.position[0] + dx,
+        ballDrag.position[1] + dy,
+        screen.getDisplayNearestPoint(cursor),
+      );
+      ballWindow.setPosition(next.x, next.y, false);
+    });
+    ipcMain.on('desktop:ball-drag-end', (event) => {
+      if (!isBallSender(event)) return;
+      ballDrag = null;
+      saveBallPosition();
+    });
+    ipcMain.on('desktop:ball-nudge', (event, dx, dy) => {
+      if (!isBallSender(event) || !Number.isFinite(dx) || !Number.isFinite(dy)) return;
+      const [x, y] = ballWindow.getPosition();
+      const next = clampBallPosition(x + Math.max(-100, Math.min(100, dx)), y + Math.max(-100, Math.min(100, dy)));
+      ballWindow.setPosition(next.x, next.y, false);
+      saveBallPosition();
+    });
     createBall();
     void ensureBackend();
     app.on('activate', () => {

@@ -26,6 +26,9 @@ class Application:
         self.config = config
         self.config.runtime_dir.mkdir(parents=True, exist_ok=True)
         self.store = Store(config.runtime_dir / "history.db")
+        interrupted = self.store.recover_interrupted()
+        if interrupted:
+            logging.getLogger("secretary").info("recovered_interrupted_events: %s", interrupted)
         self.reader = SessionReader(config.skill_path)
         self.pipeline = Pipeline(config, self.store)
         self.monitor = Monitor(config, self.reader, self.pipeline.submit)

@@ -78,14 +78,14 @@ def owns_process(config: Config, pid: int) -> bool:
     return result.returncode == 0 and main in result.stdout
 
 
-def wait_ready(config: Config, timeout: float = 20.0) -> int:
+def wait_ready(config: Config, timeout: float = 20.0, expected_pid: int = 0) -> int:
     deadline = time.monotonic() + timeout
     ready = config.runtime_dir / "ready.json"
     while time.monotonic() < deadline:
         try:
             data = json.loads(ready.read_text(encoding="utf-8"))
             pid = int(data["pid"])
-            if process_alive(pid):
+            if (not expected_pid or pid == expected_pid) and process_alive(pid):
                 return pid
         except (OSError, ValueError, KeyError, TypeError):
             pass
@@ -137,7 +137,7 @@ def stop_standalone(config: Config) -> int:
 
 def start_background(config: Config) -> int:
     existing = read_pid(config)
-    if existing and process_alive(existing):
+    if existing and process_alive(existing) and owns_process(config, existing):
         return existing
     config.runtime_dir.mkdir(parents=True, exist_ok=True)
     stdout_path = config.runtime_dir / "service.log"
@@ -161,7 +161,7 @@ def start_background(config: Config) -> int:
             **options,
         )
     try:
-        return wait_ready(config)
+        return wait_ready(config, expected_pid=process.pid)
     except Exception:
         if process_alive(process.pid) and owns_process(config, process.pid):
             terminate_process(process.pid, force=True)

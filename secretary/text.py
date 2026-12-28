@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from typing import Any
+from typing import Any, List
 
 
 def redact_sensitive(text: Any) -> str:
@@ -49,6 +49,36 @@ def shorten(value: Any, limit: int = 160) -> str:
     return candidate[: limit - 1].rstrip("，,；;：: ") + "…"
 
 
-def local_briefing(source_name: str, summary: str, limit: int = 160) -> str:
-    body = shorten(summary, max(40, limit - len(source_name) - 8))
-    return f"{source_name} 有结果了。{body}"
+def local_briefing(source_name: str, summary: str) -> str:
+    return f"{source_name} 有结果了。{speech_text(summary)}"
+
+
+def speech_chunks(value: Any, limit: int) -> List[str]:
+    text = str(value or "").strip()
+    if not text:
+        return []
+    if len(text) <= limit:
+        return [text]
+    sentences = re.split(r"(?<=[。！？；.!?;])", text)
+    chunks: List[str] = []
+    current = ""
+    for sentence in sentences:
+        piece = sentence.strip()
+        if not piece:
+            continue
+        while len(piece) > limit:
+            if current:
+                chunks.append(current)
+                current = ""
+            chunks.append(piece[:limit].strip())
+            piece = piece[limit:].strip()
+        if not current:
+            current = piece
+        elif len(current) + len(piece) <= limit:
+            current += piece
+        else:
+            chunks.append(current)
+            current = piece
+    if current:
+        chunks.append(current)
+    return [chunk for chunk in chunks if chunk]

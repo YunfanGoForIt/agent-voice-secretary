@@ -92,6 +92,15 @@ class Store:
         with self.write_lock, self.connect() as db:
             db.execute(f"UPDATE events SET {assignments} WHERE id = ?", values)
 
+    def recover_interrupted(self) -> int:
+        with self.write_lock, self.connect() as db:
+            cursor = db.execute(
+                """UPDATE events SET status = 'error', error = 'service_interrupted',
+                    updated_at = ? WHERE status IN ('queued', 'briefing', 'ready', 'speaking')""",
+                (time.time(),),
+            )
+            return cursor.rowcount
+
     def row_dict(self, row: sqlite3.Row, include_context: bool = True) -> Dict[str, Any]:
         item = dict(row)
         if include_context:

@@ -37,6 +37,8 @@ class Tracker:
     event_count: int = 0
     messages: List[Dict[str, str]] = field(default_factory=list)
     candidate: Optional[Dict[str, str]] = None
+    turn_answer: Optional[Dict[str, str]] = None
+    delegated: bool = False
     last_activity: float = 0.0
     seen: List[str] = field(default_factory=list)
     history_loaded: bool = False
@@ -143,6 +145,8 @@ class Monitor:
         return path.name.endswith((".zst", ".zstd"))
 
     def read_new(self, tracker: Tracker) -> None:
+        if tracker.delegated:
+            return
         path = tracker.session.path
         stat = path.stat()
         now = time.monotonic()
@@ -229,6 +233,10 @@ class Monitor:
                 self.process_event(tracker, event, emit=False)
             tracker.compressed_ready = True
             tracker.event_count = len(events)
+            if tracker.delegated:
+                tracker.candidate = None
+                tracker.turn_answer = None
+                return
             terminal = self.last_terminal_event(tracker.session.source, events)
             if terminal and not self.is_codex_fork(events):
                 allow = tracker.emit_first_compressed or self.is_recent_terminal(tracker, terminal)
@@ -260,7 +268,11 @@ class Monitor:
         for event in reversed(events):
             kind = event.get("type")
             if source == "dsh" and kind == "turn/end":
-                return event
+                data = event.get("data") or {}
+                reason = data.get("reason")
+                completed = reason.get("kind") if isinstance(reason, dict) else (reason or data.get("kind"))
+                if completed == "completed":
+                    return event
             if source == "codex":
                 payload = event.get("payload") or {}
                 if kind == "event_msg" and payload.get("type") == "task_complete":
@@ -315,27 +327,74 @@ class Monitor:
         return tracker.messages[-1]
 
     def process_event(self, tracker: Tracker, event: Dict[str, Any], emit: bool) -> None:
+        source = tracker.session.source
+        kind = str(event.get("type") or "")
+        if source == "dsh" and kind == "session":
+            try:
+                depth = int(event.get("delegationDepth") or 0)
+            except (TypeError, ValueError):
+                depth = 0
+            tracker.delegated = bool(event.get("parentSession")) or depth > 0
+        if tracker.delegated:
+            tracker.candidate = None
+            tracker.turn_answer = None
+            return
+
+        nested = event.get("event") or {} if source == "kimi" else {}
+        nested_kind = str(nested.get("type") or "") if isinstance(nested, dict) else ""
+        if (source == "kimi" and kind == "turn.prompt") or (source == "dsh" and kind == "turn/start"):
+            tracker.turn_answer = None
+        if source == "kimi" and kind in {"task.terminated", "prompt.steered"}:
+            tracker.turn_answer = None
+        if source == "antigravity" and kind == "GENERIC" and event.get("status") == "RUNNING":
+            tracker.turn_answer = None
+            tracker.candidate = None
+
+        tool_activity = (
+            (source == "kimi" and nested_kind == "tool.call")
+            or (source == "dsh" and kind == "tool/call")
+            or (source == "antigravity" and bool(event.get("tool_calls")))
+            or (source == "workbuddy" and kind == "function_call")
+            or (source == "codex" and kind == "response_item" and str((event.get("payload") or {}).get("type") or "").endswith("function_call"))
+        )
+        if tool_activity:
+            tracker.turn_answer = None
+            if source == "antigravity":
+                tracker.candidate = None
+
         message = self.reader.message(tracker.session, event)
         stored = self.upsert_message(tracker, message) if message else None
+        if stored and stored["role"] == "user":
+            tracker.turn_answer = None
+        elif stored and stored["role"] == "assistant":
+            if source == "kimi" and kind == "context.append_loop_event" and nested_kind == "content.part":
+                tracker.turn_answer = stored
+            elif source == "dsh" and kind == "assistant/message":
+                tracker.turn_answer = stored
+            elif source == "antigravity" and kind == "PLANNER_RESPONSE" and event.get("status") == "DONE" and not event.get("tool_calls"):
+                tracker.turn_answer = stored
+
         if not emit:
             return
-        source = tracker.session.source
         candidate: Optional[Dict[str, str]] = None
 
         if source == "codex":
-            kind = event.get("type")
             payload = event.get("payload") or {}
             if stored and ((kind == "response_item" and payload.get("phase") == "final_answer") or (kind == "event_msg" and payload.get("phase") == "final_answer")):
                 candidate = stored
             elif kind == "event_msg" and payload.get("type") == "task_complete":
                 candidate = self.latest_answer(tracker)
         elif source == "kimi":
-            if event.get("type") == "turn.ended" and event.get("reason") == "completed":
-                candidate = self.latest_answer(tracker)
-            elif event.get("type") == "prompt.completed" and event.get("reason") == "completed":
-                candidate = self.latest_answer(tracker)
-        elif source == "dsh" and event.get("type") == "turn/end":
-            candidate = self.latest_answer(tracker)
+            if kind == "turn.ended" and event.get("reason") == "completed":
+                candidate = tracker.turn_answer
+            elif kind == "prompt.completed" and event.get("reason") == "completed":
+                candidate = tracker.turn_answer
+        elif source == "dsh" and kind == "turn/end":
+            data = event.get("data") or {}
+            reason = data.get("reason")
+            completed = reason.get("kind") if isinstance(reason, dict) else (reason or data.get("kind"))
+            if completed == "completed":
+                candidate = tracker.turn_answer
         elif source == "stepcode" and stored and stored["role"] == "assistant":
             stop = str((event.get("message") or {}).get("stopReason") or "").lower()
             if stop in {"stop", "end_turn", "complete", "completed"}:
@@ -350,10 +409,8 @@ class Monitor:
             if (event.get("message") or {}).get("stop_reason") == "end_turn":
                 candidate = stored
         elif source == "antigravity":
-            if tracker.candidate and event.get("tool_calls"):
-                tracker.candidate = None
-            if stored and stored["role"] == "assistant" and event.get("type") == "PLANNER_RESPONSE" and event.get("status") == "DONE" and not event.get("tool_calls"):
-                candidate = stored
+            if stored and stored["role"] == "assistant" and kind == "PLANNER_RESPONSE" and event.get("status") == "DONE" and not event.get("tool_calls"):
+                candidate = tracker.turn_answer
 
         if candidate and candidate.get("text", "").strip():
             tracker.candidate = dict(candidate)
@@ -412,6 +469,7 @@ class Monitor:
             "running": self.running,
             "started_at": datetime.fromtimestamp(self.started_at).astimezone().isoformat(timespec="seconds"),
             "tracked_files": len(self.trackers),
+            "delegated_files": sum(1 for tracker in self.trackers.values() if tracker.delegated),
             "pending_candidates": sum(1 for tracker in self.trackers.values() if tracker.candidate),
             "by_source": by_source,
             "last_scan": datetime.fromtimestamp(self.last_scan).astimezone().isoformat(timespec="seconds") if self.last_scan else "",

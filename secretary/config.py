@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import os
+import platform
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -55,6 +57,22 @@ def as_int(value: Any, default: int, low: int, high: int) -> int:
         return default
 
 
+def keychain_password(service: str) -> str:
+    if platform.system() != "Darwin":
+        return ""
+    try:
+        result = subprocess.run(
+            ["/usr/bin/security", "find-generic-password", "-s", service, "-w"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return result.stdout.strip() if result.returncode == 0 else ""
+
+
 @dataclass
 class Config:
     runtime_dir: Path
@@ -96,6 +114,11 @@ class Config:
     openai_tts_model: str
     openai_tts_voice: str
     openai_tts_instruction: str
+    mimo_api_key: str
+    mimo_tts_api_base: str
+    mimo_tts_model: str
+    mimo_tts_voice: str
+    mimo_tts_instruction: str
 
     @property
     def console_url(self) -> str:
@@ -154,8 +177,8 @@ def load_config(config_path: Optional[Path] = None) -> Config:
         raise ValueError("At least one source must be enabled")
 
     provider = str(get("TTS_PROVIDER", "tts_provider", "system")).strip().lower()
-    if provider not in {"system", "stepfun", "minimax", "openai"}:
-        raise ValueError("TTS_PROVIDER must be system, stepfun, minimax, or openai")
+    if provider not in {"system", "stepfun", "minimax", "openai", "mimo"}:
+        raise ValueError("TTS_PROVIDER must be system, stepfun, minimax, openai, or mimo")
     host = str(get("SECRETARY_HOST", "web_host", "127.0.0.1"))
     if host not in {"127.0.0.1", "localhost", "::1"}:
         raise ValueError("The console is local-only; web_host must be a loopback address")
@@ -165,6 +188,12 @@ def load_config(config_path: Optional[Path] = None) -> Config:
     llm_key = str(get("LLM_API_KEY", "llm_api_key", "")).strip()
     if not llm_key and "stepfun.com" in llm_base:
         llm_key = stepfun_key
+    minimax_key = str(get("MINIMAX_API_KEY", "minimax_api_key", "")).strip()
+    if not minimax_key and "minimax" in llm_base:
+        minimax_key = llm_key
+    mimo_key = str(get("MIMO_API_KEY", "mimo_api_key", "")).strip()
+    if not mimo_key:
+        mimo_key = keychain_password("mimo-api-key")
     runtime_value = str(get("SECRETARY_RUNTIME_DIR", "runtime_dir", str(root / ".runtime")))
     skill_value = str(get(
         "SECRETARY_READER_PATH",
@@ -207,7 +236,7 @@ def load_config(config_path: Optional[Path] = None) -> Config:
         stepfun_tts_model=str(get("STEPFUN_TTS_MODEL", "stepfun_tts_model", "stepaudio-2.5-tts")),
         stepfun_tts_voice=str(get("STEPFUN_TTS_VOICE", "stepfun_tts_voice", "yuanqishaonv")),
         stepfun_tts_instruction=str(get("STEPFUN_TTS_INSTRUCTION", "stepfun_tts_instruction", "自然、清晰、可靠，像一位干练的秘书汇报任务结果。")),
-        minimax_api_key=str(get("MINIMAX_API_KEY", "minimax_api_key", "")).strip(),
+        minimax_api_key=minimax_key,
         minimax_tts_api_base=str(get("MINIMAX_TTS_API_BASE", "minimax_tts_api_base", "https://api.minimax.cn/v1")).rstrip("/"),
         minimax_tts_model=str(get("MINIMAX_TTS_MODEL", "minimax_tts_model", "speech-2.8-hd")),
         minimax_tts_voice=str(get("MINIMAX_TTS_VOICE", "minimax_tts_voice", "Chinese (Mandarin)_Gentle_Senior")),
@@ -217,4 +246,9 @@ def load_config(config_path: Optional[Path] = None) -> Config:
         openai_tts_model=str(get("OPENAI_TTS_MODEL", "openai_tts_model", "gpt-4o-mini-tts")),
         openai_tts_voice=str(get("OPENAI_TTS_VOICE", "openai_tts_voice", "marin")),
         openai_tts_instruction=str(get("OPENAI_TTS_INSTRUCTION", "openai_tts_instruction", "Speak Mandarin Chinese naturally and clearly, like a reliable executive assistant.")),
+        mimo_api_key=mimo_key,
+        mimo_tts_api_base=str(get("MIMO_TTS_API_BASE", "mimo_tts_api_base", "https://api.xiaomimimo.com/v1")).rstrip("/"),
+        mimo_tts_model=str(get("MIMO_TTS_MODEL", "mimo_tts_model", "mimo-v2.5-tts")),
+        mimo_tts_voice=str(get("MIMO_TTS_VOICE", "mimo_tts_voice", "mimo_default")),
+        mimo_tts_instruction=str(get("MIMO_TTS_INSTRUCTION", "mimo_tts_instruction", "自然、清晰、亲切，像一位干练的中文秘书汇报任务结果。")),
     )

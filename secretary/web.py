@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import mimetypes
 import os
 import secrets
 import subprocess
@@ -59,32 +60,39 @@ class WebService:
                 self.wfile.write(content)
 
             def send_asset(self, name: str) -> None:
-                files = {
-                    "/": ("index.html", "text/html; charset=utf-8"),
-                    "/index.html": ("index.html", "text/html; charset=utf-8"),
-                    "/app.js": ("app.js", "text/javascript; charset=utf-8"),
-                    "/styles.css": ("styles.css", "text/css; charset=utf-8"),
-                }
-                selected = files.get(name)
-                if not selected:
+                root = Path(__file__).resolve().parent.parent / "web" / "dist"
+                is_index = name in {"/", "/index.html"}
+                if not is_index and not name.startswith("/assets/"):
                     self.send_json({"error": "not_found"}, 404)
                     return
-                filename, content_type = selected
-                content = (Path(__file__).resolve().parent.parent / "web" / filename).read_bytes()
-                if filename == "index.html":
+                selected = root / "index.html" if is_index else root / name.lstrip("/")
+                try:
+                    selected.resolve().relative_to(root.resolve())
+                except ValueError:
+                    self.send_json({"error": "forbidden"}, 403)
+                    return
+                if not selected.is_file():
+                    self.send_json({"error": "web_build_missing"}, 503)
+                    return
+                content = selected.read_bytes()
+                if is_index:
                     content = content.replace(b"__SECRETARY_API_TOKEN__", service.api_token.encode("ascii"))
+                content_type = mimetypes.guess_type(selected.name)[0] or "application/octet-stream"
+                if selected.suffix == ".js":
+                    content_type = "text/javascript"
                 self.send_response(200)
-                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Type", f"{content_type}; charset=utf-8" if content_type.startswith(("text/", "application/javascript")) else content_type)
                 self.send_header("Content-Length", str(len(content)))
-                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Cache-Control", "no-cache" if is_index else "public, max-age=31536000, immutable")
                 self.send_header("X-Content-Type-Options", "nosniff")
-                self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'")
+                self.send_header("Referrer-Policy", "no-referrer")
+                self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; base-uri 'none'; frame-ancestors 'none'")
                 self.end_headers()
                 self.wfile.write(content)
 
             def do_GET(self) -> None:
                 parsed = urlparse(self.path)
-                if parsed.path in {"/", "/index.html", "/app.js", "/styles.css"}:
+                if parsed.path in {"/", "/index.html"} or parsed.path.startswith("/assets/"):
                     self.send_asset(parsed.path)
                     return
                 if not self.allowed():
@@ -94,6 +102,7 @@ class WebService:
                     self.send_json({
                         "monitor": service.monitor.status(),
                         "pipeline": service.pipeline.status(),
+                        "speech": service.pipeline.speaker.status(),
                         "config": service.config.public_dict(),
                     })
                     return
@@ -123,7 +132,7 @@ class WebService:
                     self.send_json({"error": "forbidden"}, 403)
                     return
                 path = urlparse(self.path).path
-                if path not in {"/api/test", "/api/settings", "/api/service/restart"}:
+                if path not in {"/api/test", "/api/settings", "/api/service/restart", "/api/speech/stop"}:
                     self.send_json({"error": "not_found"}, 404)
                     return
                 try:
@@ -134,6 +143,9 @@ class WebService:
                     payload = json.loads(raw.decode("utf-8")) if raw else {}
                     if not isinstance(payload, dict):
                         raise ValueError("request_must_be_object")
+                    if path == "/api/speech/stop":
+                        self.send_json({"ok": True, "stopped": service.pipeline.speaker.stop()})
+                        return
                     if path == "/api/settings":
                         self.send_json({"ok": True, "settings": service.settings.save(payload), "restart_required": True})
                         return
@@ -146,12 +158,17 @@ class WebService:
                         "通知和语音链路已经连接，后续 Agent 完成任务时会在这里汇报。",
                         "本地测试",
                     )
-                    speech = service.pipeline.speaker.speak("秘书台已经连接。之后有任务完成，我会及时向你汇报。")
+                    test_text = "秘书台已经连接。之后有任务完成，我会只汇报最终结论，并完整朗读关键结果和需要你处理的事项。测试尾句，编号七六五四三二一。"
+                    speech = service.pipeline.speaker.speak(test_text)
                     self.send_json({
                         "ok": True,
                         "notified": notified,
                         "notification_error": notification_error,
                         "speech_provider": speech.provider,
+                        "speech_model": speech.model,
+                        "speech_chars": speech.chars,
+                        "speech_error": speech.error,
+                        "cancelled": speech.cancelled,
                         "fallback_used": speech.fallback_used,
                     })
                 except (ValueError, TypeError) as error:

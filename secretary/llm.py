@@ -6,7 +6,7 @@ from typing import Any, Dict, List
 from .config import Config
 from .http import ApiError, post_json
 from .monitor import Completion
-from .text import local_briefing, redact_sensitive, shorten, speech_text
+from .text import local_briefing, redact_sensitive, speech_text
 
 
 SYSTEM_PROMPT = """你是用户的私人秘书，负责把本地 AI Agent 的完成消息改写成适合口头播报的中文汇报。
@@ -119,4 +119,4 @@ class SecretaryWriter:
                 raw = ""
         except ValueError:
             raw = unwrapped
-        return shorten(speech_text(raw), 180)
+        return speech_text(raw)

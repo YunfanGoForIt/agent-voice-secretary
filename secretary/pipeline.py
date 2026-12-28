@@ -53,8 +53,17 @@ class Pipeline:
             if item is None:
                 break
             event_id, completion = item
-            self.process(event_id, completion)
-            self.queue.task_done()
+            try:
+                self.process(event_id, completion)
+            except Exception as error:
+                code = getattr(error, "code", type(error).__name__)
+                self.log.exception("completion_processing_failed: %s", code)
+                try:
+                    self.store.update_event(event_id, status="error", error=f"pipeline:{code}")
+                except Exception:
+                    self.log.exception("completion_error_persistence_failed")
+            finally:
+                self.queue.task_done()
 
     def process(self, event_id: str, completion: Completion) -> None:
         started = time.monotonic()
@@ -85,6 +94,19 @@ class Pipeline:
                 provider = speech.provider
                 model = speech.model
                 chars = speech.chars
+                if speech.cancelled:
+                    self.store.update_event(
+                        event_id,
+                        status="cancelled",
+                        tts_provider=provider,
+                        tts_model=model,
+                        tts_chars=chars,
+                        fallback_used=fallback_used,
+                        error=error,
+                        duration_ms=int((time.monotonic() - started) * 1000),
+                    )
+                    self.log.info("speech_cancelled: %s", event_id)
+                    return
                 fallback_used = fallback_used or speech.fallback_used
                 error = ";".join(filter(None, [error, speech.error]))
             except Exception as exception:

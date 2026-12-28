@@ -5,16 +5,24 @@
   "description": "Cross-platform desktop companion for local Agent completion briefings",
   "main": "desktop/main.js",
   "scripts": {
-    "desktop": "electron .",
-    "desktop:check": "node --check desktop/main.js && node --check desktop/preload.js && node --check desktop/ball.js && node --check desktop/offline.js",
-    "pack:mac": "electron-builder --mac dir --arm64"
+    "desktop": "npm run build:web && electron .",
+    "desktop:check": "node --check desktop/main.js && node --check desktop/preload.js && node --check desktop/ball.js && node --check desktop/offline.js && tsc --noEmit",
+    "build:web": "tsc --noEmit && vite build",
+    "pack:mac": "npm run build:web && electron-builder --mac dir --arm64"
   },
   "engines": {
     "node": ">=20"
   },
   "devDependencies": {
+    "@astryxdesign/build": "^0.7.22",
+    "@stylexjs/unplugin": "^0.19.2",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
     "electron": "^45.6.1",
-    "electron-builder": "^26.18.0"
+    "electron-builder": "^26.18.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
   },
   "build": {
     "appId": "io.github.yunfangoforit.agent-voice-secretary",
@@ -40,8 +48,8 @@
         "to": "scripts"
       },
       {
-        "from": "web",
-        "to": "web"
+        "from": "web/dist",
+        "to": "web/dist"
       },
       {
         "from": "config.example.json",
@@ -63,5 +71,12 @@
         }
       ]
     }
+  },
+  "dependencies": {
+    "@astryxdesign/core": "^0.7.22",
+    "@astryxdesign/theme-neutral": "^0.7.22",
+    "@stylexjs/stylex": "^0.19.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   }
 }

@@ -16,6 +16,7 @@ SECRET_KEYS = {
     "stepfun": "STEPFUN_API_KEY",
     "minimax": "MINIMAX_API_KEY",
     "openai": "OPENAI_API_KEY",
+    "mimo": "MIMO_API_KEY",
 }
 PROVIDER_FIELDS = {
     "stepfun": {
@@ -30,14 +31,19 @@ PROVIDER_FIELDS = {
         "api_base": "openai_tts_api_base", "model": "openai_tts_model",
         "voice": "openai_tts_voice", "instruction": "openai_tts_instruction",
     },
+    "mimo": {
+        "api_base": "mimo_tts_api_base", "model": "mimo_tts_model",
+        "voice": "mimo_tts_voice", "instruction": "mimo_tts_instruction",
+    },
 }
 ENV_FIELD_NAMES = {
-    "LLM_API_KEY", "STEPFUN_API_KEY", "MINIMAX_API_KEY", "OPENAI_API_KEY",
+    "LLM_API_KEY", "STEPFUN_API_KEY", "MINIMAX_API_KEY", "OPENAI_API_KEY", "MIMO_API_KEY",
     "LLM_API_BASE", "LLM_MODEL", "TTS_PROVIDER", "TTS_FALLBACK_SYSTEM",
     "SYSTEM_VOICE", "STEPFUN_TTS_API_BASE", "STEPFUN_TTS_MODEL", "STEPFUN_TTS_VOICE",
     "STEPFUN_TTS_INSTRUCTION", "MINIMAX_TTS_API_BASE", "MINIMAX_TTS_MODEL",
     "MINIMAX_TTS_VOICE", "MINIMAX_TTS_EMOTION", "OPENAI_TTS_API_BASE",
     "OPENAI_TTS_MODEL", "OPENAI_TTS_VOICE", "OPENAI_TTS_INSTRUCTION",
+    "MIMO_TTS_API_BASE", "MIMO_TTS_MODEL", "MIMO_TTS_VOICE", "MIMO_TTS_INSTRUCTION",
     "SECRETARY_NOTIFY_ENABLED", "SECRETARY_SPEECH_ENABLED", "SECRETARY_CONTEXT_TURNS",
     "SECRETARY_SETTLE_SECONDS", "TTS_PAUSE_OTHER_MEDIA", "TTS_MACOS_MEDIA_APPS", "LLM_SYSTEM_PROMPT",
 }
@@ -53,7 +59,7 @@ class SettingsManager:
     def read(self) -> Dict[str, Any]:
         config = self.config
         providers = {}
-        for provider in ("stepfun", "minimax", "openai"):
+        for provider in ("stepfun", "minimax", "openai", "mimo"):
             fields = PROVIDER_FIELDS[provider]
             providers[provider] = {
                 public: getattr(config, field_name) for public, field_name in fields.items()
@@ -103,17 +109,17 @@ class SettingsManager:
         self.secret(llm, "llm", secret_updates)
 
         tts = self.section(payload, "tts")
-        self.validate_keys(tts, {"provider", "fallback_system", "system_voice", "stepfun", "minimax", "openai"}, "tts")
+        self.validate_keys(tts, {"provider", "fallback_system", "system_voice", "stepfun", "minimax", "openai", "mimo"}, "tts")
         if "provider" in tts:
             provider = self.text(tts["provider"], "provider", 30, required=True).lower()
-            if provider not in {"system", "stepfun", "minimax", "openai"}:
+            if provider not in {"system", "stepfun", "minimax", "openai", "mimo"}:
                 raise ValueError("不支持的 TTS 提供方")
             config_updates["tts_provider"] = provider
         if "fallback_system" in tts:
             config_updates["tts_fallback_system"] = self.boolean(tts["fallback_system"])
         if "system_voice" in tts:
             config_updates["system_voice"] = self.text(tts["system_voice"], "system_voice", 200)
-        for provider in ("stepfun", "minimax", "openai"):
+        for provider in ("stepfun", "minimax", "openai", "mimo"):
             section = tts.get(provider, {})
             if not isinstance(section, dict):
                 raise ValueError(f"tts.{provider} 必须是对象")

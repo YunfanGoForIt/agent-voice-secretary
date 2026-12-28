@@ -10,9 +10,28 @@
 </head>
 <body>
   <main class="widget" aria-label="Agent 秘书台悬浮球">
-    <button id="orb" class="orb offline" type="button" aria-label="正在连接本地服务，单击打开控制台">
-      <svg class="voice-icon" viewBox="0 0 32 32" aria-hidden="true">
-        <path d="M7 13v6M12 9v14M17 12v8M22 6v20M27 13v6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+    <button id="orb" class="orb offline" type="button" aria-label="正在连接本地服务，单击打开控制台，方向键移动悬浮球">
+      <svg class="voice-icon" viewBox="0 0 40 40" aria-hidden="true">
+        <defs>
+          <radialGradient id="voice-halo-gradient" cx="0" cy="0" r="1" gradientTransform="translate(15 12) rotate(52) scale(29)">
+            <stop stop-color="#d8ffcb" stop-opacity=".18"/>
+            <stop offset="1" stop-color="#d8ffcb" stop-opacity="0"/>
+          </radialGradient>
+          <linearGradient id="voice-stroke-gradient" x1="11" y1="10" x2="30" y2="32" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#f0ffd8"/>
+            <stop offset="1" stop-color="#9be3bd"/>
+          </linearGradient>
+        </defs>
+        <circle cx="20" cy="20" r="18" fill="url(#voice-halo-gradient)"/>
+        <path class="voice-orbit" d="M8.5 27.5c4.8 5.8 16.5 7.2 23.5.8" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+        <g class="voice-bars" fill="none" stroke="url(#voice-stroke-gradient)" stroke-width="2.4" stroke-linecap="round">
+          <path d="M10.5 17v7"/>
+          <path d="M15.25 12.5v16"/>
+          <path d="M20 15v11"/>
+          <path d="M24.75 9v23"/>
+          <path d="M29.5 16.5v8"/>
+        </g>
+        <path class="voice-spark" d="M29 6.5c.35 2.35 1.65 3.65 4 4-2.35.35-3.65 1.65-4 4-.35-2.35-1.65-3.65-4-4 2.35-.35 3.65-1.65 4-4Z" fill="currentColor"/>
       </svg>
       <span class="orb-light" aria-hidden="true"></span>
       <span id="state-label" class="visually-hidden" aria-live="polite">连接中</span>
