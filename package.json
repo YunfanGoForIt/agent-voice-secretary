@@ -58,9 +58,14 @@
       {
         "from": ".env.example",
         "to": ".env.example"
+      },
+      {
+        "from": "build/icon.png",
+        "to": "icon.png"
       }
     ],
     "mac": {
+      "icon": "build/icon.icns",
       "identity": null,
       "target": [
         {

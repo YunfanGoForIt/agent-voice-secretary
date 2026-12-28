@@ -133,7 +133,7 @@ export default function App() {
       {page === 'overview' && <Overview status={status} stats={stats} />}
       {page === 'events' && <section className="events-page"><Card className="filter-card"><form onSubmit={event => {event.preventDefault(); void refresh();}}><Selector label="按 Agent 筛选" isLabelHidden options={[{value: '', label: '全部 Agent'}, ...(status?.config.sources || []).map(item => ({value: item, label: sourceNames[item] || item}))]} value={source} onChange={setSource} /><TextInput label="搜索播报内容" isLabelHidden type="search" placeholder="搜索任务或结论" value={query} onChange={setQuery} /><Button label="筛选" type="submit" variant="primary" /></form></Card><div className="event-list">{events.map(event => <EventCard key={event.id} event={event} />)}{!events.length && <Card><Text type="supporting">还没有符合条件的播报记录。</Text></Card>}</div></section>}
       {page === 'usage' && <Usage stats={stats} />}
-      {page === 'settings' && <SettingsPage onChanged={refresh} />}
+      <div style={{display: page === 'settings' ? 'block' : 'none'}}><SettingsPage onChanged={refresh} running={status} /></div>
       <footer><Text type="supporting">Agent 秘书台 · 本地运行</Text><Text type="supporting">{updatedAt ? `更新于 ${updatedAt}` : '尚未刷新'}</Text></footer>
     </main>
     <Dialog isOpen={testOpen} onOpenChange={setTestOpen} aria-label="测试通知与语音" width={460}><div className="test-dialog"><Heading level={2}>测试通知与语音</Heading><Text as="p" color="secondary">将发送一条系统通知，并使用当前运行中的 TTS 完整朗读测试文本。云端合成会产生少量用量；播放中可点击悬浮球随时停止。</Text><div className="dialog-actions"><Button label="取消" onClick={() => setTestOpen(false)} /><Button label="开始测试" variant="primary" clickAction={runTest} /></div></div></Dialog>

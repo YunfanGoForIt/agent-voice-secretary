@@ -26,7 +26,24 @@ class WebService:
         self.monitor = monitor
         self.pipeline = pipeline
         self.settings = SettingsManager(config)
-        self.api_token = secrets.token_urlsafe(24)
+        self.api_token = self.load_token()
+
+    def load_token(self) -> str:
+        token_path = self.config.runtime_dir / "web-token"
+        try:
+            existing = token_path.read_text(encoding="utf-8").strip()
+            if len(existing) >= 32:
+                return existing
+        except OSError:
+            pass
+        token = secrets.token_urlsafe(32)
+        self.config.runtime_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            token_path.write_text(token, encoding="utf-8")
+            os.chmod(token_path, 0o600)
+        except OSError:
+            pass
+        return token
         self.server: Optional[ThreadingHTTPServer] = None
         self.thread: Optional[threading.Thread] = None
 

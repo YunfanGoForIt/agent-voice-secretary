@@ -79,22 +79,49 @@ export interface StatsData {
   daily: Array<Record<string, string | number>>;
 }
 
-export async function api<T>(path: string, options: RequestInit = {}, timeout = 8000): Promise<T> {
-  const token = document.querySelector<HTMLMetaElement>('meta[name="secretary-api-token"]')?.content || '';
+let cachedToken = '';
+
+function pageToken(): string {
+  return cachedToken || document.querySelector<HTMLMetaElement>('meta[name="secretary-api-token"]')?.content || '';
+}
+
+async function refreshToken(): Promise<string> {
+  const response = await fetch('/', {cache: 'no-store', signal: AbortSignal.timeout(8000)});
+  const html = await response.text();
+  const token = html.match(/<meta name="secretary-api-token" content="([^"]+)"/)?.[1] || '';
+  if (token) {
+    cachedToken = token;
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="secretary-api-token"]');
+    if (meta) meta.content = token;
+  }
+  return token;
+}
+
+async function sendOnce(path: string, options: RequestInit, timeout: number): Promise<Response> {
   const headers = {
     'X-Secretary-Client': '1',
-    'X-Secretary-Token': token,
+    'X-Secretary-Token': pageToken(),
     ...(options.body ? {'Content-Type': 'application/json'} : {}),
     ...(options.headers || {}),
   };
-  const response = await fetch(path, {...options, headers, signal: AbortSignal.timeout(timeout)});
+  return fetch(path, {...options, headers, signal: AbortSignal.timeout(timeout)});
+}
+
+export async function api<T>(path: string, options: RequestInit = {}, timeout = 8000): Promise<T> {
+  let response = await sendOnce(path, options, timeout);
+  if (response.status === 403 && path !== '/') {
+    try {
+      if (await refreshToken()) response = await sendOnce(path, options, timeout);
+    } catch {}
+  }
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
   return data as T;
 }
 
 export function friendlyError(value: unknown): string {
-  const code = String(value || '');
+  const code = value instanceof Error ? value.message : String(value || '');
+  if (code === 'forbidden') return '请求令牌未同步，请刷新控制台页面后重试';
   if (code.includes('service_interrupted')) return '服务重启时中断，未重复播报';
   if (code.includes('api_key_missing')) return 'API Key 未配置';
   if (code.includes('network_or_timeout')) return '模型服务网络异常或响应超时';

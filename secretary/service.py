@@ -106,7 +106,7 @@ def terminate_process(pid: int, force: bool = False) -> None:
             command.append("/F")
         subprocess.run(command, capture_output=True, check=False, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         return
-    os.kill(pid, signal.SIGTERM)
+    os.kill(pid, signal.SIGKILL if force else signal.SIGTERM)
 
 
 def stop_standalone(config: Config) -> int:
@@ -125,7 +125,7 @@ def stop_standalone(config: Config) -> int:
     deadline = time.monotonic() + 5
     while process_alive(pid) and time.monotonic() < deadline:
         time.sleep(0.1)
-    if process_alive(pid) and is_windows():
+    if process_alive(pid):
         terminate_process(pid, force=True)
         deadline = time.monotonic() + 2
         while process_alive(pid) and time.monotonic() < deadline:

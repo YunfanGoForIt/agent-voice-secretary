@@ -16,6 +16,7 @@ let backendProcess = null;
 let ownsBackend = false;
 let ensuringBackend = null;
 let stoppingBackend = null;
+let restartingBackend = null;
 let quitReady = false;
 
 function apiRequest(route, options = {}) {
@@ -124,9 +125,10 @@ function startBackend() {
   });
 }
 
-function stopBackend() {
-  if (!ownsBackend) return Promise.resolve();
+function stopBackend(force = false) {
+  if (!ownsBackend && !force) return Promise.resolve();
   if (stoppingBackend) return stoppingBackend;
+  const ownedChild = ownsBackend ? backendProcess : null;
   ownsBackend = false;
   stoppingBackend = new Promise((resolve) => {
     const child = spawn(pythonCommand(), [path.join(projectRoot, 'main.py'), 'stop'], {
@@ -135,18 +137,32 @@ function stopBackend() {
       windowsHide: true,
       stdio: 'ignore',
     });
+    let finished = false;
     const finish = () => {
-      if (backendProcess && backendProcess.exitCode === null && process.platform !== 'win32') {
-        try { backendProcess.kill('SIGTERM'); } catch {}
+      if (finished) return;
+      finished = true;
+      if (ownedChild && ownedChild.exitCode === null && process.platform !== 'win32') {
+        try { ownedChild.kill('SIGTERM'); } catch {}
       }
-      backendProcess = null;
+      if (backendProcess === ownedChild) backendProcess = null;
       resolve();
     };
     child.once('error', finish);
     child.once('exit', finish);
     setTimeout(finish, 8000).unref();
-  });
+  }).finally(() => { stoppingBackend = null; });
   return stoppingBackend;
+}
+
+async function restartBackend() {
+  if (restartingBackend) return restartingBackend;
+  restartingBackend = (async () => {
+    await stopBackend(true);
+    if (quitReady) return false;
+    startBackend();
+    return waitForBackend();
+  })().finally(() => { restartingBackend = null; });
+  return restartingBackend;
 }
 
 async function waitForBackend() {
@@ -348,6 +364,11 @@ if (!hasLock) {
     ipcMain.handle('desktop:get-state', () => desktopState());
     ipcMain.handle('desktop:show-ball-menu', () => showBallMenu());
     ipcMain.handle('desktop:stop-speech', () => stopSpeech());
+    ipcMain.handle('desktop:restart-service', () => restartBackend());
+    if (process.platform === 'darwin' && app.dock) {
+      const dockIcon = app.isPackaged ? path.join(process.resourcesPath, 'icon.png') : path.join(projectRoot, 'build', 'icon.png');
+      if (fs.existsSync(dockIcon)) app.dock.setIcon(dockIcon);
+    }
     ipcMain.on('desktop:ball-drag-start', (event, point) => {
       if (!isBallSender(event) || !point || !Number.isFinite(point.screenX) || !Number.isFinite(point.screenY) || !Number.isFinite(point.clientX) || !Number.isFinite(point.clientY)) return;
       ballDrag = {
